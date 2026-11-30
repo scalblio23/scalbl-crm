@@ -368,6 +368,9 @@ export async function ensureSchema() {
     await query(`ALTER TABLE call_log ADD COLUMN IF NOT EXISTS user_name TEXT`);
     await query(`ALTER TABLE call_log ADD COLUMN IF NOT EXISTS duration_seconds INTEGER`);
     await query(`ALTER TABLE call_log ADD COLUMN IF NOT EXISTS tag TEXT`);
+    // The call's SIP recording (manual dials and inbound calls), so the
+    // Log tab can play it — including calls to numbers with no contact.
+    await query(`ALTER TABLE call_log ADD COLUMN IF NOT EXISTS recording_sid TEXT`);
     await query(`
       CREATE TABLE IF NOT EXISTS users (
         id SERIAL PRIMARY KEY,
@@ -2380,6 +2383,7 @@ export async function expireRecordingMessage(recordingSid, days) {
     "UPDATE messages SET recording_sid = NULL, text = text || $2 WHERE recording_sid = $1",
     [recordingSid, ` · deleted after ${days} days`]
   );
+  await query("UPDATE call_log SET recording_sid = NULL WHERE recording_sid = $1", [recordingSid]);
 }
 
 // The tag of the lead a recording belongs to — so a client-portal
@@ -2395,7 +2399,10 @@ export async function getRecordingLeadTag(recordingSid) {
       LIMIT 1`,
     [recordingSid]
   );
-  return rows[0] ? { found: true, tag: rows[0].tag ?? null } : { found: false, tag: null };
+  if (rows[0]) return { found: true, tag: rows[0].tag ?? null };
+  // A recording only on the call log (e.g. a number with no contact).
+  const logRows = await query("SELECT tag FROM call_log WHERE recording_sid = $1 LIMIT 1", [recordingSid]);
+  return logRows[0] ? { found: true, tag: logRows[0].tag ?? null } : { found: false, tag: null };
 }
 
 export async function deleteConversations(ids) {
@@ -2470,6 +2477,7 @@ function callLogFromRow(r) {
     userName: r.user_name,
     durationSeconds: r.duration_seconds,
     calledAt: r.called_at,
+    recordingSid: r.recording_sid || null,
   };
 }
 
@@ -2484,8 +2492,8 @@ export async function getCallLog(allowedTags, hideInternal = Boolean(allowedTags
 
 export async function addCallLogEntry(entry) {
   const rows = await query(
-    `INSERT INTO call_log (lead_id, name, phone, client, tag, status, notes, user_id, user_name, duration_seconds)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+    `INSERT INTO call_log (lead_id, name, phone, client, tag, status, notes, user_id, user_name, duration_seconds, recording_sid)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
     [
       entry.leadId,
       entry.name,
@@ -2497,6 +2505,7 @@ export async function addCallLogEntry(entry) {
       entry.userId ?? null,
       entry.userName ?? null,
       entry.durationSeconds ?? null,
+      /^sip-[a-f0-9]{16,64}$/.test(String(entry.recordingSid || "")) ? entry.recordingSid : null,
     ]
   );
   return callLogFromRow(rows[0]);

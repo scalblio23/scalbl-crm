@@ -4422,7 +4422,7 @@ export default function SimpleCRM() {
 
   // Logs an answered inbound call the same way outgoing calls are:
   // onto the lead's conversation and into the call log (Reports).
-  const logInboundCall = (lead, from, durationMs) => {
+  const logInboundCall = (lead, from, durationMs, recordingSid = null) => {
     const durationSeconds = Math.round((durationMs || 0) / 1000);
     if (lead) {
       const timeLabel = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -4440,6 +4440,7 @@ export default function SimpleCRM() {
       status: lead ? lead.fields?.stage || lead.status : "Inbound call",
       notes: lead?.notes || "",
       durationSeconds,
+      recordingSid,
     };
     const tempLogId = `inbound-${Date.now()}`;
     setCallLog((log) => [
@@ -4474,7 +4475,7 @@ export default function SimpleCRM() {
         setCallError(err.message || "The call failed.");
         return;
       }
-      if (answeredAt) logInboundCall(lead, from, Date.now() - answeredAt);
+      if (answeredAt) logInboundCall(lead, from, Date.now() - answeredAt, call.recordingSid || null);
     };
     call.on("accept", () => {
       answeredAt = Date.now();
@@ -5473,7 +5474,14 @@ export default function SimpleCRM() {
         // no lead to attach it to, so it's a call-log row of its own.
         const durationSeconds = Math.round((Date.now() - startedAt) / 1000);
         api
-          .post("/api/call-log", { leadId: null, name: "Manual dial", phone, status: "Manual dial", durationSeconds })
+          .post("/api/call-log", {
+            leadId: null,
+            name: "Manual dial",
+            phone,
+            status: "Manual dial",
+            durationSeconds,
+            recordingSid: call.recordingSid || null,
+          })
           .then((saved) => {
             if (saved?.id) setCallLog((log) => [saved, ...log]);
           })
@@ -8994,6 +9002,11 @@ export default function SimpleCRM() {
                       <td className="py-3.5 text-gray-500 whitespace-nowrap">{entry.userName || "—"}</td>
                       <td className="py-3.5 text-gray-500 whitespace-nowrap">
                         {entry.durationSeconds != null ? formatCallDuration(entry.durationSeconds * 1000) : "—"}
+                        {entry.recordingSid && (
+                          <div className="mt-1.5 min-w-[220px]">
+                            <RecordingPlayer recordingSid={entry.recordingSid} />
+                          </div>
+                        )}
                       </td>
                       <td className="py-3.5 text-gray-400">
                         {new Date(entry.calledAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}

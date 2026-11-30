@@ -136,6 +136,8 @@ export function createVoiceGateway({
       log.warn(`[recording] couldn't start for ${call.remoteNumber}: ${err.message}`);
       return;
     }
+    // Lets the browser attach the recording to its call-log entry.
+    send(rep, { type: "recording", callId: call.id, id: call.recorder.id });
     call.once("ended", () => {
       call.recorder
         .finish()

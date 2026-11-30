@@ -171,6 +171,9 @@ test("gateway records an answered call and reports it with the lead id", async (
   const toTag = newTag();
   trunk.reply(invite, 200, "OK", { toTag, body: media.sdp(["PCMA"]), headers: { contact: "<sip:callee@127.0.0.1>" } });
   await nextMsg((m) => m.type === "call-state" && m.state === "answered");
+  // The browser is told the recording's id, for its call-log entry.
+  const told = await nextMsg((m) => m.type === "recording");
+  assert.match(told.id, RECORDING_ID_RE);
 
   // 2.2 s from the lead (recorded as it arrives), and some from the rep
   // (recorded as it's sent, at real-time pace).
@@ -183,6 +186,7 @@ test("gateway records an answered call and reports it with the lead id", async (
   trunk.reply(await byePromise, 200, "OK");
 
   const saved = await recorded;
+  assert.equal(saved.id, told.id);
   assert.equal(saved.call.leadId, 42);
   assert.equal(saved.call.remoteNumber, "+61412345678");
   assert.equal(saved.seconds, 2);
