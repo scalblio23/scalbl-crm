@@ -4,6 +4,8 @@ import {
   createContactColumn,
   deleteContactColumn,
   updateContactColumnByKey,
+  getContactColumnOrder,
+  setContactColumnOrder,
 } from "../server/db.js";
 import { requireAuth, forbidClientRole } from "../server/auth.js";
 
@@ -13,6 +15,9 @@ export default async function handler(req, res) {
   try {
     await ensureSchema();
 
+    if (req.method === "GET" && req.query?.order) {
+      return res.status(200).json({ order: await getContactColumnOrder() });
+    }
     if (req.method === "GET") {
       // Reading column definitions is fine for a client role — they
       // need it to render their own leads' criteria. Changing the
@@ -29,6 +34,10 @@ export default async function handler(req, res) {
       return res.status(201).json(column);
     }
 
+    if (req.method === "PATCH" && Array.isArray(req.body?.order)) {
+      // The Contacts table's left-to-right column order, for the whole team.
+      return res.status(200).json({ order: await setContactColumnOrder(req.body.order) });
+    }
     if (req.method === "PATCH") {
       const { key, label, type, options } = req.body || {};
       if (!key) return res.status(400).json({ error: "Missing key" });
