@@ -310,6 +310,9 @@ function handleMessage(msg) {
     case "dtmf":
       current?.emit("dtmf", msg.digit);
       return;
+    case "recording":
+      if (current && current.callId === msg.callId) current.recordingSid = msg.id;
+      return;
     case "transfer-state":
       for (const fn of transferListeners) fn({ status: msg.status, to: msg.to, message: msg.message || "" });
       return;

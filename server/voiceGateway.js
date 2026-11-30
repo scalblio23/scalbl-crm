@@ -85,8 +85,10 @@ function formatDuration(totalSeconds) {
 }
 
 // A finished recording goes into the lead's conversation, where the
-// recording player plays it (via /api/recording-audio).
-// One nobody can be matched to is deleted — nothing could ever show it.
+// recording player plays it (via /api/recording-audio). One that matches
+// no contact is still kept: the browser puts its id on the call's Log
+// entry (manual dials and inbound calls), where it plays from.
+// Either way it's deleted after the retention period.
 async function saveRecording({ id, file, seconds, call }) {
   let lead = null;
   if (isDbConfigured()) {
@@ -111,8 +113,7 @@ async function saveRecording({ id, file, seconds, call }) {
     }
   }
   if (!lead) {
-    fs.rm(file, { force: true }, () => {});
-    console.log(`[recording] ${id} (${call.remoteNumber}) matches no contact — not kept`);
+    console.log(`[recording] saved ${path.basename(file)} · ${seconds}s · no contact (${call.remoteNumber}) — on the call log`);
     return;
   }
   console.log(`[recording] saved ${path.basename(file)} · ${seconds}s · lead ${lead.leadId}`);
