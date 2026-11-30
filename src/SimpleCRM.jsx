@@ -1,4 +1,5 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AreaChart,
   Area,
@@ -4038,6 +4039,45 @@ export default function SimpleCRM() {
   };
   const [showBulkStatusMenu, setShowBulkStatusMenu] = useState(false);
   const [openStatusCellId, setOpenStatusCellId] = useState(null); // contact id whose status pill menu is open
+  // Where the open status menu sits on screen. It's drawn over the whole
+  // page (not inside the table), so the table's edge and scroll bar can't
+  // cut it off; it opens upwards when there isn't room below.
+  const [statusMenuPos, setStatusMenuPos] = useState(null);
+  const statusMenuAnchor = useRef(null); // { el, align } of the open menu's cell
+  const STATUS_MENU_W = 192;
+  const placeStatusMenu = () => {
+    const anchor = statusMenuAnchor.current;
+    if (!anchor?.el?.isConnected) return;
+    const rect = anchor.el.getBoundingClientRect();
+    const menuH = LEAD_STATUSES.length * 36 + 16;
+    const below = window.innerHeight - rect.bottom;
+    const up = below < menuH + 8 && rect.top > below;
+    const left = Math.min(
+      Math.max(8, anchor.align === "right" ? rect.right - STATUS_MENU_W : rect.left),
+      window.innerWidth - STATUS_MENU_W - 8
+    );
+    setStatusMenuPos(up ? { left, bottom: window.innerHeight - rect.top + 4 } : { left, top: rect.bottom + 4 });
+  };
+  const openStatusMenu = (contactId, triggerEl, align) => {
+    if (openStatusCellId === contactId) {
+      setOpenStatusCellId(null);
+      return;
+    }
+    statusMenuAnchor.current = { el: triggerEl, align };
+    placeStatusMenu();
+    setOpenStatusCellId(contactId);
+  };
+  // Keep the menu stuck to its cell while the page or table scrolls.
+  useEffect(() => {
+    if (openStatusCellId == null) return undefined;
+    window.addEventListener("resize", placeStatusMenu);
+    window.addEventListener("scroll", placeStatusMenu, true);
+    return () => {
+      window.removeEventListener("resize", placeStatusMenu);
+      window.removeEventListener("scroll", placeStatusMenu, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openStatusCellId]);
 
   // The status control. variant "cell" paints the whole table cell in
   // the status colour (the td must be `p-0 h-px` so the block reaches
@@ -4059,7 +4099,7 @@ export default function SimpleCRM() {
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            setOpenStatusCellId((cur) => (cur === contact.id ? null : contact.id));
+            openStatusMenu(contact.id, e.currentTarget, align);
           }}
           className={trigger}
           title="Change status"
@@ -4067,13 +4107,12 @@ export default function SimpleCRM() {
           {label}
           <ChevronDown size={variant === "cell" ? 13 : 11} className="opacity-80" />
         </button>
-        {isOpen && (
+        {isOpen && statusMenuPos && createPortal(
           <>
-            <div className="fixed inset-0 z-40" onClick={() => setOpenStatusCellId(null)} />
+            <div className="fixed inset-0 z-[60]" onClick={() => setOpenStatusCellId(null)} />
             <div
-              className={`absolute top-full mt-1 z-50 bg-white border border-gray-200 rounded-lg shadow-xl p-1.5 space-y-1 w-48 ${
-                align === "right" ? "right-0" : "left-0"
-              }`}
+              className="fixed z-[61] bg-white border border-gray-200 rounded-lg shadow-xl p-1.5 space-y-1"
+              style={{ ...statusMenuPos, width: STATUS_MENU_W }}
             >
               {LEAD_STATUSES.map((st) => (
                 <button
@@ -4093,7 +4132,8 @@ export default function SimpleCRM() {
                 </button>
               ))}
             </div>
-          </>
+          </>,
+          document.body
         )}
       </div>
     );
