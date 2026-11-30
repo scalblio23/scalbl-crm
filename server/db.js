@@ -368,9 +368,6 @@ export async function ensureSchema() {
     await query(`ALTER TABLE call_log ADD COLUMN IF NOT EXISTS user_name TEXT`);
     await query(`ALTER TABLE call_log ADD COLUMN IF NOT EXISTS duration_seconds INTEGER`);
     await query(`ALTER TABLE call_log ADD COLUMN IF NOT EXISTS tag TEXT`);
-    // The call's SIP recording (manual dials and inbound calls), so the
-    // Log tab can play it — including calls to numbers with no contact.
-    await query(`ALTER TABLE call_log ADD COLUMN IF NOT EXISTS recording_sid TEXT`);
     await query(`
       CREATE TABLE IF NOT EXISTS users (
         id SERIAL PRIMARY KEY,
@@ -880,6 +877,12 @@ export async function ensureSchema() {
     // The name an automation's emails are sent from (blank = the CRM's
     // default sender name). Same always-run spot so production gets it.
     await query(`ALTER TABLE automations ADD COLUMN IF NOT EXISTS from_name TEXT`);
+    // The call's SIP recording (manual dials and inbound calls), so the
+    // Log tab can play it — including calls to numbers with no contact.
+    await query(`ALTER TABLE call_log ADD COLUMN IF NOT EXISTS recording_sid TEXT`);
+    // Team-wide left-to-right order of the Contacts table's columns
+    // (built-in keys like "__phone" plus criteria column keys). One row.
+    await query(`CREATE TABLE IF NOT EXISTS contact_table_layout (id INTEGER PRIMARY KEY DEFAULT 1, column_order JSONB NOT NULL DEFAULT '[]', CHECK (id = 1))`);
     // Extra calendars a booking calendar checks for clashes, on top of
     // the Google/Outlook calendar it writes bookings to: more calendars
     // on the connected accounts (ids), and other CRM booking calendars
@@ -1700,6 +1703,24 @@ export async function getContactColumns() {
     options: r.options || [],
     position: r.position,
   }));
+}
+
+// The Contacts table's saved column order (see contact_table_layout).
+export async function getContactColumnOrder() {
+  const rows = await query("SELECT column_order FROM contact_table_layout WHERE id = 1");
+  return Array.isArray(rows[0]?.column_order) ? rows[0].column_order : [];
+}
+
+export async function setContactColumnOrder(order) {
+  const clean = Array.from(
+    new Set((Array.isArray(order) ? order : []).map((k) => String(k || "").slice(0, 200)).filter(Boolean))
+  ).slice(0, 2000);
+  await query(
+    `INSERT INTO contact_table_layout (id, column_order) VALUES (1, $1)
+     ON CONFLICT (id) DO UPDATE SET column_order = EXCLUDED.column_order`,
+    [JSON.stringify(clean)]
+  );
+  return clean;
 }
 
 export async function createContactColumn({ label, type, options }) {

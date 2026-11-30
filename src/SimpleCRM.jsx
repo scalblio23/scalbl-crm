@@ -27,6 +27,7 @@ import {
   AlertTriangle,
   ListChecks,
   Trash2,
+  GripVertical,
   ClipboardList,
   Pencil,
   LayoutGrid,
@@ -1299,6 +1300,8 @@ export default function SimpleCRM() {
   const [archivedTags, setArchivedTags] = useState([]);
   const [showArchivedTags, setShowArchivedTags] = useState(false);
   const [contactColumns, setContactColumns] = useState([]); // dynamic custom columns for the contact table
+  // Team-wide left-to-right order of the Contacts table columns (keys); [] = default.
+  const [contactColumnOrder, setContactColumnOrder] = useState([]);
 
   // Contacts page: table or kanban board (one column per status).
   // Display-only preference, remembered per browser.
@@ -1432,6 +1435,7 @@ export default function SimpleCRM() {
       setDialLists(data.dialLists);
       setCallLog(data.callLog);
       setArchivedTags(data.archivedTags || []);
+      setContactColumnOrder(Array.isArray(data.contactColumnOrder) ? data.contactColumnOrder : []);
     };
     // The saved copy's statuses can be days old — a lead booked since
     // would show as New Lead until the full load lands. Every lead's
@@ -2890,6 +2894,83 @@ export default function SimpleCRM() {
       !hiddenContactColumnKeys.has(col.key) &&
       filteredContacts.some((c) => hasFieldValue(c.fields?.[col.key]))
   );
+
+  // The Contacts table's columns in the team's saved order — drag a
+  // header to move it (saved for everyone via /api/contact-columns).
+  const builtinContactTableColumns = [
+    { key: "__calls", sortKey: "__calls", header: "Calls", tdClass: "px-3 py-2.5", cell: (c) => renderCallCount(c) },
+    { key: "__leadDate", sortKey: "__leadDate", header: "Date", tdClass: "px-5 py-2.5 text-gray-500 whitespace-nowrap", cell: (c) => c.leadDate || "—" },
+    { key: "__name", sortKey: "__name", header: "Name", tdClass: "px-5 py-2.5 font-medium whitespace-nowrap", cell: (c) => c.name },
+    { key: "__email", sortKey: "__email", header: "Email", tdClass: "px-5 py-2.5 text-gray-600 whitespace-nowrap", cell: (c) => c.email || "—" },
+    { key: "__phone", sortKey: "__phone", header: "Phone", tdClass: "px-5 py-2.5 text-gray-600 whitespace-nowrap", cell: (c) => c.phone },
+    { key: "__client", sortKey: "__client", header: "Client", tdClass: "px-5 py-2.5 text-gray-600 whitespace-nowrap", cell: (c) => c.client },
+    {
+      key: "__tag",
+      sortKey: "__tag",
+      header: "Tag",
+      tdClass: "px-5 py-2.5 whitespace-nowrap",
+      cell: (c) =>
+        c.tag ? (
+          <span className={`text-xs px-2.5 py-1 rounded-full border ${tagColorClasses(c.tag)}`}>{c.tag}</span>
+        ) : (
+          <span className="text-gray-300 text-xs">—</span>
+        ),
+    },
+    {
+      key: "__status",
+      sortKey: "__status",
+      header: <span className="text-gray-700 font-semibold">Status</span>,
+      tdClass: "p-0 h-px min-w-[160px] align-middle",
+      cell: (c) => renderStatusPicker(c),
+    },
+    { key: "__lastContact", sortKey: "__lastContact", header: "Last contact", tdClass: "px-5 py-2.5 text-gray-500 whitespace-nowrap", cell: (c) => c.lastContact },
+  ];
+  const defaultContactColumnKeys = [...builtinContactTableColumns.map((c) => c.key), ...contactColumns.map((c) => c.key)];
+  // Saved order first (only keys that still exist), then anything new in its default place at the end.
+  const fullContactColumnOrder = (() => {
+    const known = new Set(defaultContactColumnKeys);
+    const saved = contactColumnOrder.filter((k) => known.has(k));
+    const seen = new Set(saved);
+    return [...saved, ...defaultContactColumnKeys.filter((k) => !seen.has(k))];
+  })();
+  const contactTableColumnsByKey = new Map([
+    ...builtinContactTableColumns.map((col) => [col.key, col]),
+    ...visibleContactColumns.map((col) => [
+      col.key,
+      {
+        key: col.key,
+        sortKey: col.key,
+        header: <span>{col.label}</span>,
+        custom: col,
+        tdClass: "px-5 py-2.5 min-w-[130px] max-w-[220px]",
+        cell: (c) => renderContactCell(c, col),
+      },
+    ]),
+  ]);
+  const orderedContactTableColumns = fullContactColumnOrder.map((k) => contactTableColumnsByKey.get(k)).filter(Boolean);
+  const contactColDragKey = useRef(null);
+  const [contactColDropKey, setContactColDropKey] = useState(null);
+  const saveContactColumnOrder = (order) => {
+    const previous = contactColumnOrder;
+    setContactColumnOrder(order);
+    api.patch("/api/contact-columns", { order }).catch((err) => {
+      setContactColumnOrder(previous);
+      setDbError(err.message || "Could not save the column order.");
+    });
+  };
+  // Drops `fromKey` where `toKey` is: before it when moving left, after it when moving right.
+  const moveContactColumn = (fromKey, toKey) => {
+    contactColDragKey.current = null;
+    setContactColDropKey(null);
+    if (!fromKey || !toKey || fromKey === toKey) return;
+    const order = [...fullContactColumnOrder];
+    const from = order.indexOf(fromKey);
+    const to = order.indexOf(toKey);
+    if (from < 0 || to < 0) return;
+    order.splice(from, 1);
+    order.splice(order.indexOf(toKey) + (from < to ? 1 : 0), 0, fromKey);
+    saveContactColumnOrder(order);
+  };
 
   // Bulk-select + delete on the Contacts table
   const [selectedContactIds, setSelectedContactIds] = useState([]);
@@ -6913,6 +6994,15 @@ export default function SimpleCRM() {
                       <div className="fixed inset-x-4 top-56 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full mt-1.5 z-50 bg-white border border-gray-200 rounded-xl shadow-lg p-3 sm:w-80">
                         <div className="flex items-center justify-between mb-2">
                           <span className="text-sm font-medium text-gray-700">Show / hide criteria columns</span>
+                          {contactColumnOrder.length > 0 && !isClientRole && (
+                            <button
+                              onClick={() => saveContactColumnOrder([])}
+                              className="text-xs text-gray-400 hover:text-gray-700 ml-auto mr-3"
+                              title="Put the columns back in their original order"
+                            >
+                              Reset order
+                            </button>
+                          )}
                           {hiddenContactColumnKeys.size > 0 && (
                             <button
                               onClick={() => setHiddenContactColumnKeys(new Set())}
@@ -7009,92 +7099,48 @@ export default function SimpleCRM() {
                         className="w-4 h-4 rounded border-gray-300"
                       />
                     </th>
-                    <th className="px-5 py-2 font-medium whitespace-nowrap">
-                      <button onClick={() => toggleContactSort("__calls")} className="flex items-center gap-1 hover:text-gray-700">
-                        Calls {sortIndicator("__calls")}
-                      </button>
-                    </th>
-                    <th className="px-5 py-2 font-medium whitespace-nowrap">
-                      <button
-                        onClick={() => toggleContactSort("__leadDate")}
-                        className="flex items-center gap-1 hover:text-gray-700"
+                    {orderedContactTableColumns.map((col) => (
+                      <th
+                        key={col.key}
+                        draggable={!isClientRole}
+                        onDragStart={(e) => {
+                          contactColDragKey.current = col.key;
+                          e.dataTransfer.effectAllowed = "move";
+                          try { e.dataTransfer.setData("text/plain", col.key); } catch { /* ignore */ }
+                        }}
+                        onDragOver={(e) => {
+                          if (!contactColDragKey.current || contactColDragKey.current === col.key) return;
+                          e.preventDefault();
+                          if (contactColDropKey !== col.key) setContactColDropKey(col.key);
+                        }}
+                        onDragLeave={() => setContactColDropKey((k) => (k === col.key ? null : k))}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          moveContactColumn(contactColDragKey.current, col.key);
+                        }}
+                        onDragEnd={() => {
+                          contactColDragKey.current = null;
+                          setContactColDropKey(null);
+                        }}
+                        title="Drag to move this column"
+                        className={`group px-5 py-2 font-medium whitespace-nowrap cursor-grab active:cursor-grabbing ${
+                          contactColDropKey === col.key ? "bg-blue-50 shadow-[inset_3px_0_0_0_#2563eb]" : ""
+                        }`}
                       >
-                        Date {sortIndicator("__leadDate")}
-                      </button>
-                    </th>
-                    <th className="px-5 py-2 font-medium whitespace-nowrap">
-                      <button
-                        onClick={() => toggleContactSort("__name")}
-                        className="flex items-center gap-1 hover:text-gray-700"
-                      >
-                        Name {sortIndicator("__name")}
-                      </button>
-                    </th>
-                    <th className="px-5 py-2 font-medium whitespace-nowrap">
-                      <button
-                        onClick={() => toggleContactSort("__email")}
-                        className="flex items-center gap-1 hover:text-gray-700"
-                      >
-                        Email {sortIndicator("__email")}
-                      </button>
-                    </th>
-                    <th className="px-5 py-2 font-medium whitespace-nowrap">
-                      <button
-                        onClick={() => toggleContactSort("__phone")}
-                        className="flex items-center gap-1 hover:text-gray-700"
-                      >
-                        Phone {sortIndicator("__phone")}
-                      </button>
-                    </th>
-                    <th className="px-5 py-2 font-medium whitespace-nowrap">
-                      <button
-                        onClick={() => toggleContactSort("__client")}
-                        className="flex items-center gap-1 hover:text-gray-700"
-                      >
-                        Client {sortIndicator("__client")}
-                      </button>
-                    </th>
-                    <th className="px-5 py-2 font-medium whitespace-nowrap">
-                      <button
-                        onClick={() => toggleContactSort("__tag")}
-                        className="flex items-center gap-1 hover:text-gray-700"
-                      >
-                        Tag {sortIndicator("__tag")}
-                      </button>
-                    </th>
-                    <th className="px-5 py-2 font-medium whitespace-nowrap">
-                      <button
-                        onClick={() => toggleContactSort("__status")}
-                        className="flex items-center gap-1 hover:text-gray-700"
-                      >
-                        <span className="text-gray-700 font-semibold">Status</span> {sortIndicator("__status")}
-                      </button>
-                    </th>
-                    <th className="px-5 py-2 font-medium whitespace-nowrap">
-                      <button
-                        onClick={() => toggleContactSort("__lastContact")}
-                        className="flex items-center gap-1 hover:text-gray-700"
-                      >
-                        Last contact {sortIndicator("__lastContact")}
-                      </button>
-                    </th>
-                    {visibleContactColumns.map((col) => (
-                      <th key={col.id} className="px-5 py-2 font-medium whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
-                          <button
-                            onClick={() => toggleContactSort(col.key)}
-                            className="flex items-center gap-1 hover:text-gray-700"
-                          >
-                            <span>{col.label}</span>
-                            {sortIndicator(col.key)}
+                          <GripVertical size={12} className="-ml-3 text-gray-300 opacity-0 group-hover:opacity-100 shrink-0" />
+                          <button onClick={() => toggleContactSort(col.sortKey)} className="flex items-center gap-1 hover:text-gray-700">
+                            {col.header} {sortIndicator(col.sortKey)}
                           </button>
-                          <button
-                            onClick={() => handleDeleteContactColumn(col.id)}
-                            className="text-gray-300 hover:text-red-500"
-                            title="Delete column"
-                          >
-                            <Trash2 size={12} />
-                          </button>
+                          {col.custom && (
+                            <button
+                              onClick={() => handleDeleteContactColumn(col.custom.id)}
+                              className="text-gray-300 hover:text-red-500"
+                              title="Delete column"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          )}
                         </div>
                       </th>
                     ))}
@@ -7119,26 +7165,9 @@ export default function SimpleCRM() {
                           className="w-4 h-4 rounded border-gray-300"
                         />
                       </td>
-                      <td className="px-3 py-2.5">{renderCallCount(c)}</td>
-                      <td className="px-5 py-2.5 text-gray-500 whitespace-nowrap">{c.leadDate || "—"}</td>
-                      <td className="px-5 py-2.5 font-medium whitespace-nowrap">{c.name}</td>
-                      <td className="py-2.5 pr-5 text-gray-600 whitespace-nowrap">{c.email || "—"}</td>
-                      <td className="px-5 py-2.5 text-gray-600 whitespace-nowrap">{c.phone}</td>
-                      <td className="px-5 py-2.5 text-gray-600 whitespace-nowrap">{c.client}</td>
-                      <td className="px-5 py-2.5 whitespace-nowrap">
-                        {c.tag ? (
-                          <span className={`text-xs px-2.5 py-1 rounded-full border ${tagColorClasses(c.tag)}`}>
-                            {c.tag}
-                          </span>
-                        ) : (
-                          <span className="text-gray-300 text-xs">—</span>
-                        )}
-                      </td>
-                      <td className="p-0 h-px min-w-[160px] align-middle">{renderStatusPicker(c)}</td>
-                      <td className="px-5 py-2.5 text-gray-500 whitespace-nowrap">{c.lastContact}</td>
-                      {visibleContactColumns.map((col) => (
-                        <td key={col.id} className="px-5 py-2.5 min-w-[130px] max-w-[220px]">
-                          {renderContactCell(c, col)}
+                      {orderedContactTableColumns.map((col) => (
+                        <td key={col.key} className={col.tdClass}>
+                          {col.cell(c)}
                         </td>
                       ))}
                       <td />

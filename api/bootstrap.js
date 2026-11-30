@@ -8,6 +8,7 @@ import {
   getDialLists,
   getCallLog,
   getArchivedTags,
+  getContactColumnOrder,
 } from "../server/db.js";
 import { requireAuth, scopeTagsForUser, hidesInternalNotes, hasTab, isDataScoped } from "../server/auth.js";
 
@@ -30,7 +31,7 @@ export default async function handler(req, res) {
     const hideInternal = hidesInternalNotes(user);
     // A client only gets the Clients list if that tab was ticked for them.
     const showClients = !isDataScoped(user.role) || hasTab(user, "clients");
-    const [clients, clientColumns, contacts, contactColumns, conversations, dialLists, callLog, archivedTags] =
+    const [clients, clientColumns, contacts, contactColumns, conversations, dialLists, callLog, archivedTags, contactColumnOrder] =
       await Promise.all([
       showClients ? getClients() : [],
       showClients ? getClientColumns() : [],
@@ -40,6 +41,7 @@ export default async function handler(req, res) {
       scoped ? [] : getDialLists(),
       getCallLog(allowedTags, hideInternal),
       isDataScoped(user.role) ? [] : getArchivedTags(),
+      getContactColumnOrder(),
     ]);
     res.setHeader("Cache-Control", "no-store");
     res.status(200).json({
@@ -51,6 +53,7 @@ export default async function handler(req, res) {
       dialLists,
       callLog,
       archivedTags,
+      contactColumnOrder,
     });
   } catch (err) {
     console.error("[api/bootstrap]", err);
