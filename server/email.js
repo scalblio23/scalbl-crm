@@ -23,6 +23,41 @@ export async function sendCalendarEmail({ to, subject, html, ics }, env = proces
 // threads in the recipient's mail app.
 // fromName / fromEmail override the default sender for one email (see
 // checkSender — callers validate them first).
+// HTML → a readable plain-text version. Mail filters (Gmail, Outlook)
+// score HTML-only email as more spam-like, so every send carries both.
+export function htmlToText(html) {
+  return String(html || "")
+    .replace(/<(style|script|head)[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|h[1-6]|li|tr|table)>/gi, "\n")
+    .replace(/<(p|div|tr|table|h[1-6])(\s[^>]*)?>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "• ")
+    .replace(/<a\s[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (m, href, label) => {
+      const t = label.replace(/<[^>]+>/g, "").trim();
+      return t && t !== href ? `${t} (${href})` : href;
+    })
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+// A bare HTML fragment (what Automations and booking emails build) as a
+// complete document — fragments without <html>/<body> are another spam
+// signal.
+export function wrapHtmlDocument(html, subject = "") {
+  const body = String(html || "");
+  if (/<html[\s>]/i.test(body)) return body;
+  const title = String(subject || "").replace(/[<>&]/g, "");
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title></head><body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#111827;">${body}</body></html>`;
+}
+
 export async function sendEmail({ to, subject, html, text, ics, headers, fromName, fromEmail }, env = process.env) {
   const missing = missingEmailEnv(env);
   if (missing.length) throw new Error(`Resend is not configured. Missing: ${missing.join(", ")}`);
@@ -47,8 +82,8 @@ export async function sendEmail({ to, subject, html, text, ics, headers, fromNam
       from,
       to: [to],
       subject,
-      html,
-      text: text || undefined,
+      html: html ? wrapHtmlDocument(html, subject) : undefined,
+      text: text || (html ? htmlToText(html) : undefined),
       attachments,
       headers: headers && Object.keys(headers).length ? headers : undefined,
       reply_to: env.RESEND_REPLY_TO || undefined,
