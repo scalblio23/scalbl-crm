@@ -1,8 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { normalizeNumber, auToInternational, smsError } from './smsPolicy.js';
 
+// "provider_http_403: <Crazytel's reason>" → shown under a failed text.
+function errorText(code) {
+  if (!code) return '';
+  return String(code).replace(/^provider_http_(\d+)/, 'Crazytel refused it (HTTP $1)').slice(0, 240);
+}
 export function messageView(row) {
-  return {id:row.id,text:row.text,outgoing:row.outgoing,status:row.status,createdAt:row.created_at};
+  const view={id:row.id,text:row.text,outgoing:row.outgoing,status:row.status,createdAt:row.created_at};
+  if (row.outgoing && (row.status==='failed' || row.status==='unknown') && row.error_code) view.error=errorText(row.error_code);
+  return view;
+}
+// The error code plus Crazytel's own reason, when it gave one.
+function errorWithDetail(error, detail) {
+  return error && detail ? `${error}: ${detail}` : error || null;
 }
 export function threadView(row) {
   return {id:row.id,leadId:row.lead_id,name:row.name,localNumber:row.local_number,remoteNumber:row.remote_number,preview:row.preview,unread:row.unread,updatedAt:row.updated_at};
@@ -136,9 +147,9 @@ export class SmsStore {
       return {message,thread,fresh:true};
     });
   }
-  async finishReply(id,{status,providerId,error}) {
+  async finishReply(id,{status,providerId,error,detail}) {
     return (await this.pool.query(`UPDATE sms_messages SET status=$2,provider_id=$3,error_code=$4,updated_at=now()
-      WHERE id=$1 AND status='sending' RETURNING *`,[id,status,providerId,error])).rows[0];
+      WHERE id=$1 AND status='sending' RETURNING *`,[id,status,providerId,errorWithDetail(error,detail)])).rows[0];
   }
   // Maintenance/operator-only methods; deliberately not exposed on the client API.
   // Never send or retry from reconciliation. Verify provider records out of band.
@@ -160,7 +171,7 @@ export class SmsStore {
   // Files a send that happened outside this inbox (an automation step)
   // into the same thread a reply from that number lands in, so the
   // whole back-and-forth reads as one conversation.
-  async recordOutbound(did,to,text,{status,providerId,error}) {
+  async recordOutbound(did,to,text,{status,providerId,error,detail}) {
     return this.transaction(async db=>{
       const remote=normalizeNumber(auToInternational(to));
       await this.lock(db,did,remote);
@@ -168,7 +179,7 @@ export class SmsStore {
       const thread=await this.upsertThread(db,did,remote,contact);
       const id=randomUUID();
       await db.query(`INSERT INTO sms_messages(id,thread_id,text,outgoing,status,provider_id,error_code)
-        VALUES($1,$2,$3,true,$4,$5,$6)`,[id,thread.id,text,status,providerId,error]);
+        VALUES($1,$2,$3,true,$4,$5,$6)`,[id,thread.id,text,status,providerId,errorWithDetail(error,detail)]);
       await db.query('UPDATE sms_threads SET preview=$2,updated_at=now() WHERE id=$1',[thread.id,text]);
       return {id,threadId:thread.id};
     });

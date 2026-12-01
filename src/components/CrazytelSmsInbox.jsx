@@ -342,6 +342,9 @@ export default function CrazytelSmsInbox({ active, contacts }) {
                       {shortSmsTime(message.createdAt)}
                       {problem && <span className="text-red-500"> · {problem}</span>}
                     </span>
+                    {message.error && (
+                      <span className="text-[11px] text-red-500 mt-0.5 px-1 max-w-xs text-right break-words">{message.error}</span>
+                    )}
                   </div>
                 );
               })}
