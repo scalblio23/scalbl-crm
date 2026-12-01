@@ -21,6 +21,7 @@ import { publicBaseUrl } from "../server/publicUrl.js";
 import { queueAutomationsForTrigger, startQueuedRuns } from "../server/automations.js";
 import { afterResponse } from "../server/afterResponse.js";
 import { workflowFor, createWorkflowGoogleEvent, onWorkflowBookingCreated } from "../server/patientReminders.js";
+import { requireAuth, hasFullAccess } from "../server/auth.js";
 
 function formatInZone(iso, timeZone) {
   return new Intl.DateTimeFormat("en-US", {
@@ -143,7 +144,20 @@ export default async function handler(req, res) {
       res.setHeader("Allow", "POST");
       return res.status(405).json({ error: "Method not allowed" });
     }
-    const { slug, startUTC, endUTC, name, email, phone, timezone, notes } = req.body || {};
+    const { slug, startUTC, endUTC, name, email, phone, timezone, notes, override } = req.body || {};
+    // Staff override: a signed-in owner/admin can book any time, outside
+    // the calendar's open slots. Everything after booking (contact marked
+    // Booked, calendar event, automations) runs exactly as for a lead.
+    if (override) {
+      const user = await requireAuth(req, res);
+      if (!user) return;
+      if (!hasFullAccess(user.role)) return res.status(403).json({ error: "Only owners and admins can book outside open times" });
+      const start = new Date(startUTC);
+      const end = new Date(endUTC);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start || end - start > 8 * 36e5) {
+        return res.status(400).json({ error: "Invalid start or end time" });
+      }
+    }
     if (!slug || !startUTC || !endUTC || !name) {
       return res.status(400).json({ error: "Missing slug, startUTC, endUTC, or name" });
     }
@@ -181,7 +195,7 @@ export default async function handler(req, res) {
     ]);
     const externalBusy = [...providerBusy, ...crmBusy];
     const daySlots = computeAvailableSlots({ calendar, fromDate: dateStr, toDate: dateStr, googleBusy: externalBusy, existingBookings });
-    const stillFree = daySlots.some((s) => s.startUTC === startUTC && s.endUTC === endUTC);
+    const stillFree = override || daySlots.some((s) => s.startUTC === startUTC && s.endUTC === endUTC);
     if (!stillFree) {
       return res.status(409).json({ error: "That time was just booked — please pick another slot." });
     }
