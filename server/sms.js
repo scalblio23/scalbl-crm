@@ -50,7 +50,8 @@ export async function sendSms({ to, body, tag, key } = {}, env = process.env) {
     { apiKey: env.CRAZYTEL_API_KEY }
   );
   if (result.status === "failed") {
-    throw Object.assign(new Error(`Crazytel rejected the SMS (${result.error.replace("provider_http_", "HTTP ")})`), {
+    const why = result.detail ? `: ${result.detail}` : "";
+    throw Object.assign(new Error(`Crazytel rejected the SMS (${result.error.replace("provider_http_", "HTTP ")}${why})`), {
       permanent: true,
     });
   }

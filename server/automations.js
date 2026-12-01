@@ -78,7 +78,7 @@ async function sendAutomationSms(to, text, context, stepKey, { record = false } 
   }
   if (result.status === "failed") {
     // e.g. provider_http_422 — Crazytel refused it outright (bad number, no credit, auth).
-    throw new Error(`Crazytel rejected the SMS (${result.error.replace("provider_http_", "HTTP ")})`);
+    throw new Error(`Crazytel rejected the SMS (${result.error.replace("provider_http_", "HTTP ")}${result.detail ? `: ${result.detail}` : ""})`);
   }
   if (result.status !== "queued") {
     throw new Error(`Crazytel didn't confirm the SMS was sent (${result.error}) — check the Crazytel portal before resending`);

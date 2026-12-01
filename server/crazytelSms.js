@@ -20,6 +20,23 @@ export function describeResponseShape(body) {
   return { keys, status };
 }
 
+// A short, printable reason from a rejected send's body ("" if none).
+async function rejectionReason(response) {
+  try {
+    const raw = (await response.text()).slice(0, 2000);
+    let reason = raw;
+    try {
+      const body = JSON.parse(raw);
+      const pick = (o) => o && (o.message || o.error_description || o.detail || o.error || o.reason);
+      const found = pick(body) || pick(body?.error) || (Array.isArray(body?.errors) && (pick(body.errors[0]) || body.errors[0]));
+      reason = typeof found === 'string' ? found : JSON.stringify(found || body);
+    } catch { /* not JSON — use the text */ }
+    return String(reason).replace(/[^\x20-\x7E]+/g, ' ').trim().slice(0, 200);
+  } catch {
+    return '';
+  }
+}
+
 export async function sendCrazytelSms({ from, to, text, idempotencyKey }, {
   apiKey = process.env.CRAZYTEL_API_KEY, fetch: fetchImpl = globalThis.fetch,
 } = {}) {
@@ -33,7 +50,13 @@ export async function sendCrazytelSms({ from, to, text, idempotencyKey }, {
       body: JSON.stringify(payload),
     });
     // Only definitive validation/auth rejections are safe failures. Never retry here.
-    if ([400,401,403,404,422].includes(response.status)) return { status:'failed', providerId:null, error:`provider_http_${response.status}` };
+    if ([400,401,403,404,422].includes(response.status)) {
+      // Keep Crazytel's own reason (e.g. no credit, number not enabled) so
+      // the failure says why, not just the status code.
+      const detail = await rejectionReason(response);
+      console.warn('[crazytelSms] send rejected', JSON.stringify({ httpStatus: response.status, detail }));
+      return { status:'failed', providerId:null, error:`provider_http_${response.status}`, detail };
+    }
     if (!response.ok) return { status:'unknown', providerId:null, error:`provider_http_${response.status}` };
     const body = await response.json();
     const providerStatus = typeof body?.status === 'string' ? body.status.toLowerCase() : '';
