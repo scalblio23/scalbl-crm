@@ -849,8 +849,8 @@ export default function BookingWidget({ slug }) {
                 </p>
               </>
             ) : (
-              selectedDayKey && (
-                <p className="flex items-center gap-3 font-medium">
+              selectedDayKey && !loadingSlots && (
+                <p className="flex items-center gap-3 font-medium bw-fade">
                   <CalendarDays size={18} className="text-gray-500 shrink-0" /> {dayKeyLabel(selectedDayKey)}
                 </p>
               )
@@ -911,12 +911,15 @@ export default function BookingWidget({ slug }) {
                     <div key={d}>{d}</div>
                   ))}
                 </div>
-                <div className="grid grid-cols-7 gap-y-1.5 sm:gap-y-2 text-center">
+                <div
+                  aria-busy={loadingSlots}
+                  className={`grid grid-cols-7 gap-y-1.5 sm:gap-y-2 text-center ${loadingSlots ? "animate-pulse" : ""}`}
+                >
                   {cells.map((key, i) => {
                     if (!key) return <div key={`blank-${i}`} />;
-                    const active = key === selectedDayKey;
-                    // Days stay plain while the month is still loading, so they
-                    // don't flash as unavailable.
+                    // While the month loads, every day looks the same (no day
+                    // highlighted ahead of the others); they all light up together.
+                    const active = key === selectedDayKey && !loadingSlots;
                     const available = (slotsByDay[key] || []).length > 0;
                     const disabled = !active && (loadingSlots || !available);
                     return (
@@ -954,7 +957,10 @@ export default function BookingWidget({ slug }) {
                     );
                   })}
                 </div>
-                <div className="mt-5 max-w-sm">
+                <p className={`mt-3 text-sm text-gray-400 text-center ${loadingSlots ? "" : "invisible"}`} aria-live="polite">
+                  Loading availability…
+                </p>
+                <div className="mt-2 max-w-sm">
                   <label className="text-sm sm:text-base font-medium block mb-2 text-gray-900">Time zone</label>
                   <Dropdown value={timezone} onChange={setTimezone} options={tzOptions} searchable />
                 </div>
