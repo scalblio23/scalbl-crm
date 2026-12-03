@@ -212,6 +212,8 @@ export default async function handler(req, res) {
         startTime: startUTC,
         endTime: endUTC,
         bookerTimezone: timezone || calendar.timezone,
+        // A staff override may share a slot that's already booked.
+        allowOverlap: Boolean(override),
       }));
     } catch (err) {
       // Unique-index violation = someone else won the exact race.

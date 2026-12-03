@@ -593,11 +593,6 @@ export async function ensureSchema() {
         created_at TIMESTAMPTZ DEFAULT now()
       )
     `);
-    await query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS calendar_bookings_no_double_book
-      ON calendar_bookings (calendar_id, start_time)
-      WHERE status = 'confirmed'
-    `);
     // ---------- Automations ----------
     // One trigger + an ordered list of actions, same linear shape as
     // GoHighLevel's workflow builder (no branching in this first
@@ -882,6 +877,17 @@ export async function ensureSchema() {
     await query(`ALTER TABLE call_log ADD COLUMN IF NOT EXISTS recording_sid TEXT`);
     // Team-wide left-to-right order of the Contacts table's columns
     // (built-in keys like "__phone" plus criteria column keys). One row.
+    // One confirmed booking per calendar per start time — except a
+    // staff override that deliberately shares a slot (allow_overlap).
+    // Replaces the older calendar_bookings_no_double_book index, which
+    // had no exception.
+    await query(`ALTER TABLE calendar_bookings ADD COLUMN IF NOT EXISTS allow_overlap BOOLEAN NOT NULL DEFAULT false`);
+    await query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS calendar_bookings_no_double_book_v2
+      ON calendar_bookings (calendar_id, start_time)
+      WHERE status = 'confirmed' AND NOT allow_overlap
+    `);
+    await query(`DROP INDEX IF EXISTS calendar_bookings_no_double_book`);
     await query(`CREATE TABLE IF NOT EXISTS contact_table_layout (id INTEGER PRIMARY KEY DEFAULT 1, column_order JSONB NOT NULL DEFAULT '[]', CHECK (id = 1))`);
     // Extra calendars a booking calendar checks for clashes, on top of
     // the Google/Outlook calendar it writes bookings to: more calendars
@@ -3506,8 +3512,8 @@ export async function createCalendarBooking(b) {
   const cancelToken = crypto.randomBytes(16).toString("hex");
   const rows = await query(
     `INSERT INTO calendar_bookings
-       (calendar_id, contact_name, contact_email, contact_phone, notes, start_time, end_time, booker_timezone, cancel_token)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       (calendar_id, contact_name, contact_email, contact_phone, notes, start_time, end_time, booker_timezone, cancel_token, allow_overlap)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
      RETURNING *`,
     [
       b.calendarId,
@@ -3519,6 +3525,7 @@ export async function createCalendarBooking(b) {
       b.endTime,
       b.bookerTimezone || null,
       cancelToken,
+      Boolean(b.allowOverlap),
     ]
   );
   return calendarBookingFromRow(rows[0]);
