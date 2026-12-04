@@ -197,6 +197,10 @@ export default function ProposalDocument({ name, amount, period, signBlock, docR
             <b>CRM Integration &amp; Build</b>We plug directly into your GoHighLevel or existing system and assist with
             the build out,
           </div>
+          <div className="sp-cell">
+            <b>Email Marketing</b>
+            <strong>$500/month</strong> for email automations and newsletter emails.
+          </div>
         </div>
       </div>
 
