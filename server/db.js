@@ -845,19 +845,6 @@ export async function ensureSchema() {
     // $6,000 initial payment; includes_email false keeps email at $500/month.
     await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS pay_in_full TEXT`);
     await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS includes_email BOOLEAN NOT NULL DEFAULT false`);
-    // Linda Duong, 4 Dec 2026: back to the normal program at $2,500 a month,
-    // with email marketing left off until later. Only the still-pending copy
-    // that was quoted at $3,000 with email included. A signed proposal is left
-    // as agreed, and a later price change is not overwritten.
-    await query(
-      `UPDATE proposals
-          SET amount = '2500', includes_email = false, pay_in_full = NULL, updated_at = now()
-        WHERE status = 'pending'
-          AND lower(client_name) = 'linda duong'
-          AND amount = '3000'
-          AND includes_email = true
-          AND pay_in_full = '6500'`
-    );
     // The starting client list — only into an empty table, so a client
     // removed later doesn't come back.
     await query(
@@ -880,6 +867,21 @@ export async function ensureSchema() {
       );
     }
     }
+    // Linda Duong, 4 Dec 2026. Outside the fast path so a database that
+    // already has every column still picks this up. Her pending quotes go
+    // back to the normal program: $2,500 a month, no email marketing, and
+    // the template's own pay-in-full figure. A signed proposal is left as
+    // agreed, and this stops matching once the row is updated.
+    await query(
+      `UPDATE proposals
+          SET amount = '2500', includes_email = false, pay_in_full = NULL, updated_at = now()
+        WHERE status = 'pending'
+          AND lower(btrim(client_name)) = 'linda duong'
+          AND (
+            (amount = '3000' AND includes_email = true AND pay_in_full = '6500')
+            OR (amount = '2500' AND includes_email = false AND pay_in_full = '6500')
+          )`
+    );
     // Deliberately OUTSIDE the fast path above: a production database
     // that already has every table still needs these once, and they're
     // cheap no-ops afterwards (ADD COLUMN IF NOT EXISTS + one count).
