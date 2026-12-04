@@ -219,6 +219,10 @@ export async function ensureSchema() {
         AND to_regclass('public.proposals') IS NOT NULL
         AND EXISTS (
           SELECT 1 FROM information_schema.columns
+          WHERE table_name = 'proposals' AND column_name = 'includes_email'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.columns
           WHERE table_name = 'memo_messages' AND column_name = 'via'
         )
         AND EXISTS (
@@ -1067,7 +1071,10 @@ export async function ensureSchema() {
     await query(`UPDATE users SET role = 'owner' WHERE email = ANY($1) AND role IS DISTINCT FROM 'owner'`, [
       OWNER_EMAILS,
     ]);
-  })();
+  })().catch((err) => {
+    schemaReady = null;
+    throw err;
+  });
   return schemaReady;
 }
 
