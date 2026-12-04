@@ -195,7 +195,7 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
             ) : (
               <>
                 {amountText}/month management fee, plus a separate advertising budget of <strong>$50–$100 per day</strong>{" "}
-                or <strong>$6,000 initial payment</strong> covering{" "}
+                or <strong>{payInFullText} initial payment</strong> covering{" "}
                 <strong>{periodLabel} of management services</strong>
               </>
             )}
@@ -209,16 +209,12 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
             <b>CRM Integration &amp; Build</b>We plug directly into your GoHighLevel or existing system and assist with
             the build out,
           </div>
-          <div className="sp-cell">
-            <b>Email Marketing</b>
-            {emailIncluded ? (
-              <>Included in the monthly management fee, for email automations and newsletter emails.</>
-            ) : (
-              <>
-                <strong>$500/month</strong> for email automations and newsletter emails.
-              </>
-            )}
-          </div>
+          {/* Email marketing is only mentioned on proposals that include it. */}
+          {emailIncluded && (
+            <div className="sp-cell">
+              <b>Email Marketing</b>Included in the monthly management fee, for email automations and newsletter emails.
+            </div>
+          )}
         </div>
       </div>
 
@@ -314,8 +310,8 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
             <>
               By engaging our services, the Client agrees to either a{" "}
               <strong>monthly management fee of {amountText}</strong>, plus a separate advertising budget of{" "}
-              <strong>$50–$100 per day</strong>, or a <strong>one-time payment of $6,000 covering {periodLabel} of service</strong>
-              . Advertising spend is separate from the $6,000 package and is paid by the Client.
+              <strong>$50–$100 per day</strong>, or a <strong>one-time payment of {payInFullText} covering {periodLabel} of service</strong>
+              . Advertising spend is separate from the {payInFullText} package and is paid by the Client.
             </>
           )}
         </p>
