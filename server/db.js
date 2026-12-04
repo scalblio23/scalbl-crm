@@ -837,6 +837,10 @@ export async function ensureSchema() {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
     `);
+    // Optional per-proposal pricing. Null pay_in_full keeps the template's
+    // $6,000 initial payment; includes_email false keeps email at $500/month.
+    await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS pay_in_full TEXT`);
+    await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS includes_email BOOLEAN NOT NULL DEFAULT false`);
     // The starting client list — only into an empty table, so a client
     // removed later doesn't come back.
     await query(
@@ -4518,6 +4522,8 @@ function proposalFromRow(r, { withSignature = false } = {}) {
     company: r.company,
     amount: r.amount,
     period: r.period,
+    payInFull: r.pay_in_full || "",
+    includesEmail: !!r.includes_email,
     status: r.status,
     signedDate: r.signed_date || "",
     signedAt: r.signed_at,
@@ -4530,21 +4536,43 @@ function proposalFromRow(r, { withSignature = false } = {}) {
 
 export async function getProposals() {
   const rows = await query(
-    `SELECT p.id, p.token, p.client_name, p.company, p.amount, p.period, p.status, p.signed_date,
-            p.signed_at, p.created_at, u.name AS created_by_name
+    `SELECT p.id, p.token, p.client_name, p.company, p.amount, p.period, p.pay_in_full, p.includes_email,
+            p.status, p.signed_date, p.signed_at, p.created_at, u.name AS created_by_name
        FROM proposals p LEFT JOIN users u ON u.id = p.created_by
       ORDER BY p.created_at DESC`
   );
   return rows.map((r) => proposalFromRow(r));
 }
 
-export async function createProposal({ name, company, amount, period, createdBy }) {
+export async function createProposal({ name, company, amount, period, payInFull, includesEmail, createdBy }) {
   const rows = await query(
-    `INSERT INTO proposals (token, client_name, company, amount, period, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-    [crypto.randomBytes(18).toString("base64url"), name, company, amount, period, createdBy || null]
+    `INSERT INTO proposals (token, client_name, company, amount, period, pay_in_full, includes_email, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+    [
+      crypto.randomBytes(18).toString("base64url"),
+      name,
+      company,
+      amount,
+      period,
+      payInFull || null,
+      !!includesEmail,
+      createdBy || null,
+    ]
   );
   return proposalFromRow(rows[0]);
+}
+
+// Pricing on a proposal that hasn't been signed yet. A signed proposal
+// stays as the lead agreed to it.
+export async function updateProposal(id, { amount, period, payInFull, includesEmail }) {
+  const rows = await query(
+    `UPDATE proposals
+        SET amount = $2, period = $3, pay_in_full = $4, includes_email = $5, updated_at = now()
+      WHERE id = $1 AND status = 'pending'
+      RETURNING *`,
+    [id, amount, period, payInFull || null, !!includesEmail]
+  );
+  return rows[0] ? proposalFromRow(rows[0]) : null;
 }
 
 export async function setProposalStatus(id, status) {

@@ -16,6 +16,8 @@ function publicView(p) {
     company: p.company,
     amount: p.amount,
     period: p.period,
+    payInFull: p.payInFull,
+    includesEmail: p.includesEmail,
     status: p.status,
     signedDate: p.signedDate,
     signedAt: p.signedAt,

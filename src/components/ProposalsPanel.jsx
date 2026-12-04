@@ -22,7 +22,7 @@ const STATUS_STYLES = {
   finished: { label: "Finished", cls: "bg-green-50 text-green-700 border-green-200" },
 };
 
-const EMPTY_FORM = { name: "", company: "", amount: "", period: 3 };
+const EMPTY_FORM = { name: "", company: "", amount: "", period: 3, payInFull: "", includesEmail: false };
 
 export const proposalUrl = (p) => `${window.location.origin}/proposal/${p.token}`;
 
@@ -45,7 +45,7 @@ function useCopy() {
   return [copied, copy];
 }
 
-function DocPreview({ name, amount, period }) {
+function DocPreview({ name, amount, period, payInFull, includesEmail }) {
   return (
     <div className="sp-root bg-[#f3f5f9] rounded-lg border border-gray-200 py-6 px-3">
       <style>{PROPOSAL_CSS}</style>
@@ -53,6 +53,8 @@ function DocPreview({ name, amount, period }) {
         name={name}
         amount={amount}
         period={period}
+        payInFull={payInFull}
+        includesEmail={includesEmail}
         signBlock={<PlaceholderSignBlock name={name} />}
       />
     </div>
@@ -303,6 +305,25 @@ export default function ProposalsPanel() {
                   ))}
                 </select>
               </label>
+              <label className="text-xs text-gray-500 font-medium space-y-1">
+                <span>Pay in full, $</span>
+                <input
+                  className={inputCls}
+                  value={form.payInFull}
+                  onChange={(e) => setForm({ ...form, payInFull: e.target.value })}
+                  placeholder="6000"
+                  inputMode="decimal"
+                  autoComplete="off"
+                />
+              </label>
+              <label className="text-xs text-gray-500 font-medium flex items-center gap-2 pt-5">
+                <input
+                  type="checkbox"
+                  checked={form.includesEmail}
+                  onChange={(e) => setForm({ ...form, includesEmail: e.target.checked })}
+                />
+                <span>Monthly fee includes email marketing</span>
+              </label>
             </fieldset>
             <div className="flex items-center gap-3 mt-4">
               <button
@@ -347,7 +368,13 @@ export default function ProposalsPanel() {
           </form>
           <div>
             <div className="text-xs text-gray-400 mb-2">Preview — what {form.name.trim() || "the lead"} will see</div>
-            <DocPreview name={form.name} amount={form.amount} period={form.period} />
+            <DocPreview
+              name={form.name}
+              amount={form.amount}
+              period={form.period}
+              payInFull={form.payInFull}
+              includesEmail={form.includesEmail}
+            />
           </div>
         </div>
       )}

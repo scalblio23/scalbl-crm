@@ -112,11 +112,13 @@ function Stars() {
   );
 }
 
-export default function ProposalDocument({ name, amount, period, signBlock, docRef }) {
+export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, signBlock, docRef }) {
   const fullName = String(name || "").trim();
   const first = fullName.split(/\s+/)[0] || "";
   const amountText = money(amount) || "$0";
   const periodLabel = periodText(period);
+  const emailIncluded = !!includesEmail;
+  const payInFullText = money(payInFull) || "$6,000";
 
   return (
     <article className="sp-paper" ref={docRef}>
@@ -184,9 +186,19 @@ export default function ProposalDocument({ name, amount, period, signBlock, docR
           </div>
           <div className="sp-cell">
             <b>Payment terms</b>
-            {amountText}/month management fee, plus a separate advertising budget of <strong>$50–$100 per day</strong>{" "}
-            or <strong>$6,000 initial payment</strong> covering{" "}
-            <strong>{periodLabel} of management services</strong>
+            {emailIncluded ? (
+              <>
+                {amountText}/month management fee, which includes email marketing, plus a separate advertising budget of{" "}
+                <strong>$50–$100 per day</strong> or <strong>{payInFullText} pay in full</strong> covering{" "}
+                <strong>{periodLabel} of management services</strong>
+              </>
+            ) : (
+              <>
+                {amountText}/month management fee, plus a separate advertising budget of <strong>$50–$100 per day</strong>{" "}
+                or <strong>$6,000 initial payment</strong> covering{" "}
+                <strong>{periodLabel} of management services</strong>
+              </>
+            )}
           </div>
         </div>
         <div className="sp-col">
@@ -199,7 +211,13 @@ export default function ProposalDocument({ name, amount, period, signBlock, docR
           </div>
           <div className="sp-cell">
             <b>Email Marketing</b>
-            <strong>$500/month</strong> for email automations and newsletter emails.
+            {emailIncluded ? (
+              <>Included in the monthly management fee, for email automations and newsletter emails.</>
+            ) : (
+              <>
+                <strong>$500/month</strong> for email automations and newsletter emails.
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -284,10 +302,22 @@ export default function ProposalDocument({ name, amount, period, signBlock, docR
 
         <h3>Payment Authorization</h3>
         <p>
-          By engaging our services, the Client agrees to either a{" "}
-          <strong>monthly management fee of {amountText}</strong>, plus a separate advertising budget of{" "}
-          <strong>$50–$100 per day</strong>, or a <strong>one-time payment of $6,000 covering {periodLabel} of service</strong>
-          . Advertising spend is separate from the $6,000 package and is paid by the Client.
+          {emailIncluded ? (
+            <>
+              By engaging our services, the Client agrees to either a{" "}
+              <strong>monthly management fee of {amountText}, which includes email marketing</strong>, plus a separate
+              advertising budget of <strong>$50–$100 per day</strong>, or a{" "}
+              <strong>one-time pay in full of {payInFullText} covering {periodLabel} of service</strong>. Advertising
+              spend is separate from the {payInFullText} package and is paid by the Client.
+            </>
+          ) : (
+            <>
+              By engaging our services, the Client agrees to either a{" "}
+              <strong>monthly management fee of {amountText}</strong>, plus a separate advertising budget of{" "}
+              <strong>$50–$100 per day</strong>, or a <strong>one-time payment of $6,000 covering {periodLabel} of service</strong>
+              . Advertising spend is separate from the $6,000 package and is paid by the Client.
+            </>
+          )}
         </p>
 
         <h3 style={{ marginTop: 28 }}>Refunds</h3>
