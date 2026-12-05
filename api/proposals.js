@@ -3,7 +3,7 @@
 // opening and signing their link — is api/proposal-public.js.
 //
 //   GET                                              → { proposals: [{ id, token, name, company, amount, period, status, signedDate, signedAt, createdAt, createdByName }] }
-//   POST { action: "create", name, company, amount, period, payInFull, includesEmail } → { proposal }
+//   POST { action: "create", name, company, amount, period, payInFull, includesEmail, template } → { proposal }
 //   POST { action: "update", id, amount, period, payInFull, includesEmail } → { proposal }  pending only
 //   POST { action: "set-status", id, status }        → { proposal }   status: pending | signed | finished
 //   DELETE ?id=
@@ -41,6 +41,7 @@ export default async function handler(req, res) {
         const period = Math.round(Number(req.body?.period) || 3);
         const payInFull = String(req.body?.payInFull || "").replace(/[^0-9.]/g, "").slice(0, 20);
         const includesEmail = !!req.body?.includesEmail;
+        const template = req.body?.template ? String(req.body.template) : undefined;
         if (!name) return res.status(400).json({ error: "Add the client's name first." });
         if (!amount) return res.status(400).json({ error: "Add the monthly amount first." });
         if (period < 1 || period > 12) return res.status(400).json({ error: "Period must be 1–12 months." });
@@ -51,6 +52,7 @@ export default async function handler(req, res) {
           period,
           payInFull,
           includesEmail,
+          template,
           createdBy: Number.isInteger(user.id) ? user.id : null,
         });
         return res.status(201).json({ proposal });
@@ -62,10 +64,11 @@ export default async function handler(req, res) {
         const period = Math.round(Number(req.body?.period) || 3);
         const payInFull = String(req.body?.payInFull || "").replace(/[^0-9.]/g, "").slice(0, 20);
         const includesEmail = !!req.body?.includesEmail;
+        const template = req.body?.template ? String(req.body.template) : undefined;
         if (!id) return res.status(400).json({ error: "Missing id" });
         if (!amount) return res.status(400).json({ error: "Add the monthly amount first." });
         if (period < 1 || period > 12) return res.status(400).json({ error: "Period must be 1–12 months." });
-        const proposal = await updateProposal(id, { amount, period, payInFull, includesEmail });
+        const proposal = await updateProposal(id, { amount, period, payInFull, includesEmail, template });
         if (!proposal) return res.status(404).json({ error: "Proposal not found, or it has already been signed." });
         return res.status(200).json({ proposal });
       }

@@ -3,12 +3,13 @@
 //                   Signed when the lead signs → Finished when we close it)
 //   Create Template fill in the client's details, get their unique
 //                   signing link (/proposal/<token>) to copy and send
-//   Template        the proposal itself, as the lead will see it
+//   Template        the proposal itself, as the lead will see it (both
+//                   templates: Standard and Videography)
 // The lead's side is src/ProposalPage.jsx; the API is api/proposals.js.
 import { useEffect, useState } from "react";
 import { Check, Copy, ExternalLink, FileSignature, Loader2, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
-import ProposalDocument, { PROPOSAL_CSS, PlaceholderSignBlock, periodText } from "./ProposalDocument.jsx";
+import ProposalDocument, { PROPOSAL_CSS, PlaceholderSignBlock, PROPOSAL_TEMPLATES, periodText } from "./ProposalDocument.jsx";
 
 const SECTIONS = [
   { key: "responses", label: "Responses" },
@@ -22,7 +23,10 @@ const STATUS_STYLES = {
   finished: { label: "Finished", cls: "bg-green-50 text-green-700 border-green-200" },
 };
 
-const EMPTY_FORM = { name: "", company: "", amount: "", period: 3, payInFull: "", includesEmail: false };
+const EMPTY_FORM = { name: "", company: "", amount: "", period: 3, payInFull: "", includesEmail: false, template: "standard" };
+// Videography: amount = the package price for the period, payInFull =
+// the optional further period. Picking it fills in the usual deal.
+const VIDEO_DEFAULTS = { amount: "10000", period: 6, payInFull: "5000" };
 
 export const proposalUrl = (p) => `${window.location.origin}/proposal/${p.token}`;
 
@@ -45,7 +49,7 @@ function useCopy() {
   return [copied, copy];
 }
 
-function DocPreview({ name, amount, period, payInFull, includesEmail }) {
+function DocPreview({ name, amount, period, payInFull, includesEmail, template }) {
   return (
     <div className="sp-root bg-[#f3f5f9] rounded-lg border border-gray-200 py-6 px-3">
       <style>{PROPOSAL_CSS}</style>
@@ -55,6 +59,7 @@ function DocPreview({ name, amount, period, payInFull, includesEmail }) {
         period={period}
         payInFull={payInFull}
         includesEmail={includesEmail}
+        template={template}
         signBlock={<PlaceholderSignBlock name={name} />}
       />
     </div>
@@ -194,6 +199,7 @@ export default function ProposalsPanel() {
                         <td className="px-4 py-3">
                           <div className="font-medium text-gray-900">{p.name}</div>
                           {p.company && <div className="text-xs text-gray-400">{p.company}</div>}
+                          {p.template === "videography" && <div className="text-xs text-blue-600">Videography</div>}
                         </td>
                         <td className="px-4 py-3 text-gray-600">
                           {formatDate(p.signedAt || p.createdAt)}
@@ -280,19 +286,40 @@ export default function ProposalsPanel() {
                 />
               </label>
               <label className="text-xs text-gray-500 font-medium space-y-1">
-                <span>Amount (monthly), $</span>
+                <span>Template</span>
+                <select
+                  className={inputCls}
+                  value={form.template}
+                  onChange={(e) => {
+                    const template = e.target.value;
+                    setForm((f) =>
+                      template === "videography"
+                        ? { ...f, template, ...VIDEO_DEFAULTS }
+                        : { ...f, template, amount: "", period: 3, payInFull: "" }
+                    );
+                  }}
+                >
+                  {PROPOSAL_TEMPLATES.map((t) => (
+                    <option key={t.key} value={t.key}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs text-gray-500 font-medium space-y-1">
+                <span>{form.template === "videography" ? "Package price, $" : "Amount (monthly), $"}</span>
                 <input
                   className={inputCls}
                   value={form.amount}
                   onChange={(e) => setForm({ ...form, amount: e.target.value })}
-                  placeholder="2500"
+                  placeholder={form.template === "videography" ? "10000" : "2500"}
                   inputMode="decimal"
                   autoComplete="off"
                   required
                 />
               </label>
               <label className="text-xs text-gray-500 font-medium space-y-1">
-                <span>For period</span>
+                <span>{form.template === "videography" ? "Package length" : "For period"}</span>
                 <select
                   className={inputCls}
                   value={form.period}
@@ -306,12 +333,12 @@ export default function ProposalsPanel() {
                 </select>
               </label>
               <label className="text-xs text-gray-500 font-medium space-y-1">
-                <span>Pay in full, $</span>
+                <span>{form.template === "videography" ? "Optional extra period, $" : "Pay in full, $"}</span>
                 <input
                   className={inputCls}
                   value={form.payInFull}
                   onChange={(e) => setForm({ ...form, payInFull: e.target.value })}
-                  placeholder="6000"
+                  placeholder={form.template === "videography" ? "5000" : "6000"}
                   inputMode="decimal"
                   autoComplete="off"
                 />
@@ -322,7 +349,7 @@ export default function ProposalsPanel() {
                   checked={form.includesEmail}
                   onChange={(e) => setForm({ ...form, includesEmail: e.target.checked })}
                 />
-                <span>Monthly fee includes email marketing</span>
+                <span>{form.template === "videography" ? "Package includes email marketing" : "Monthly fee includes email marketing"}</span>
               </label>
             </fieldset>
             <div className="flex items-center gap-3 mt-4">
@@ -374,6 +401,7 @@ export default function ProposalsPanel() {
               period={form.period}
               payInFull={form.payInFull}
               includesEmail={form.includesEmail}
+              template={form.template}
             />
           </div>
         </div>
@@ -381,7 +409,10 @@ export default function ProposalsPanel() {
 
       {section === "template" && (
         <div className="px-8 py-6">
+          <div className="text-sm font-semibold text-gray-700 mb-2">Standard</div>
           <DocPreview name="Joseph Abdal" amount="2500" period={3} />
+          <div className="text-sm font-semibold text-gray-700 mt-8 mb-2">Videography</div>
+          <DocPreview name="Joseph Abdal" template="videography" {...VIDEO_DEFAULTS} />
         </div>
       )}
     </div>

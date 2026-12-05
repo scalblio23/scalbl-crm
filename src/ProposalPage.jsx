@@ -461,6 +461,7 @@ export default function ProposalPage({ token }) {
           period={proposal.period}
           payInFull={proposal.payInFull}
           includesEmail={proposal.includesEmail}
+          template={proposal.template}
           signBlock={signBlock}
         />
       </main>

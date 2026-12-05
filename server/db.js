@@ -898,8 +898,8 @@ export async function ensureSchema() {
     // The call's SIP recording (manual dials and inbound calls), so the
     // Log tab can play it — including calls to numbers with no contact.
     await query(`ALTER TABLE call_log ADD COLUMN IF NOT EXISTS recording_sid TEXT`);
-    // Team-wide left-to-right order of the Contacts table's columns
-    // (built-in keys like "__phone" plus criteria column keys). One row.
+    // Proposal template: 'standard' or 'videography' (see ProposalDocument).
+    await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS template TEXT NOT NULL DEFAULT 'standard'`);
     // One confirmed booking per calendar per start time — except a
     // staff override that deliberately shares a slot (allow_overlap).
     // Replaces the older calendar_bookings_no_double_book index, which
@@ -911,6 +911,8 @@ export async function ensureSchema() {
       WHERE status = 'confirmed' AND NOT allow_overlap
     `);
     await query(`DROP INDEX IF EXISTS calendar_bookings_no_double_book`);
+    // Team-wide left-to-right order of the Contacts table's columns
+    // (built-in keys like "__phone" plus criteria column keys). One row.
     await query(`CREATE TABLE IF NOT EXISTS contact_table_layout (id INTEGER PRIMARY KEY DEFAULT 1, column_order JSONB NOT NULL DEFAULT '[]', CHECK (id = 1))`);
     // Extra calendars a booking calendar checks for clashes, on top of
     // the Google/Outlook calendar it writes bookings to: more calendars
@@ -4546,6 +4548,7 @@ function proposalFromRow(r, { withSignature = false } = {}) {
     period: r.period,
     payInFull: r.pay_in_full || "",
     includesEmail: !!r.includes_email,
+    template: r.template || "standard",
     status: r.status,
     signedDate: r.signed_date || "",
     signedAt: r.signed_at,
@@ -4558,7 +4561,7 @@ function proposalFromRow(r, { withSignature = false } = {}) {
 
 export async function getProposals() {
   const rows = await query(
-    `SELECT p.id, p.token, p.client_name, p.company, p.amount, p.period, p.pay_in_full, p.includes_email,
+    `SELECT p.id, p.token, p.client_name, p.company, p.amount, p.period, p.pay_in_full, p.includes_email, p.template,
             p.status, p.signed_date, p.signed_at, p.created_at, u.name AS created_by_name
        FROM proposals p LEFT JOIN users u ON u.id = p.created_by
       ORDER BY p.created_at DESC`
@@ -4566,10 +4569,13 @@ export async function getProposals() {
   return rows.map((r) => proposalFromRow(r));
 }
 
-export async function createProposal({ name, company, amount, period, payInFull, includesEmail, createdBy }) {
+export const PROPOSAL_TEMPLATE_KEYS = ["standard", "videography"];
+const templateKey = (t) => (PROPOSAL_TEMPLATE_KEYS.includes(t) ? t : "standard");
+
+export async function createProposal({ name, company, amount, period, payInFull, includesEmail, template, createdBy }) {
   const rows = await query(
-    `INSERT INTO proposals (token, client_name, company, amount, period, pay_in_full, includes_email, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+    `INSERT INTO proposals (token, client_name, company, amount, period, pay_in_full, includes_email, created_by, template)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
     [
       crypto.randomBytes(18).toString("base64url"),
       name,
@@ -4579,6 +4585,7 @@ export async function createProposal({ name, company, amount, period, payInFull,
       payInFull || null,
       !!includesEmail,
       createdBy || null,
+      templateKey(template),
     ]
   );
   return proposalFromRow(rows[0]);
@@ -4586,13 +4593,14 @@ export async function createProposal({ name, company, amount, period, payInFull,
 
 // Pricing on a proposal that hasn't been signed yet. A signed proposal
 // stays as the lead agreed to it.
-export async function updateProposal(id, { amount, period, payInFull, includesEmail }) {
+export async function updateProposal(id, { amount, period, payInFull, includesEmail, template }) {
   const rows = await query(
     `UPDATE proposals
-        SET amount = $2, period = $3, pay_in_full = $4, includes_email = $5, updated_at = now()
+        SET amount = $2, period = $3, pay_in_full = $4, includes_email = $5,
+            template = COALESCE($6, template), updated_at = now()
       WHERE id = $1 AND status = 'pending'
       RETURNING *`,
-    [id, amount, period, payInFull || null, !!includesEmail]
+    [id, amount, period, payInFull || null, !!includesEmail, template ? templateKey(template) : null]
   );
   return rows[0] ? proposalFromRow(rows[0]) : null;
 }
