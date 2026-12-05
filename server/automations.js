@@ -145,6 +145,8 @@ function templateData(context) {
     // unfilled "{{when}}" text forever.
     when: context.whenText || "",
     timezone: context.timezone || "",
+    // Who the call is with — on a round-robin calendar, the user it went to.
+    host_name: context.hostName || "",
   };
 }
 

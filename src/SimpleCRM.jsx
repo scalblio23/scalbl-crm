@@ -132,6 +132,7 @@ function squarePhotoDataUrl(file) {
   });
 }
 import CalendarAccounts, { ClashCalendarChecklist } from "./components/CalendarAccounts";
+import CalendarUsers from "./components/CalendarUsers";
 import AddStepMenu from "./components/AddStepMenu";
 // Tabs with their own code load when first opened (and in the
 // background shortly after the app starts), not as part of the first
@@ -1014,6 +1015,8 @@ const navItems = [
 const CALENDAR_SETTINGS_SECTIONS = [
   { key: "general", label: "General", icon: Settings },
   { key: "integrate", label: "Integrate", icon: Globe },
+  // Round robin: who shares this calendar's calls, their conflicts and booking calendar.
+  { key: "users", label: "Users", icon: Users },
   { key: "timezone", label: "Timezone", icon: Clock },
   { key: "availability", label: "Availability", icon: Calendar },
   { key: "rules", label: "Booking rules", icon: ListChecks },
@@ -1075,6 +1078,7 @@ const MERGE_FIELDS = [
   { key: "calendar", label: "Calendar Name" },
   { key: "appointment_date_time", label: "Appointment Date + Time" },
   { key: "timezone", label: "Timezone" },
+  { key: "host_name", label: "Host (who the call is with)" },
 ];
 
 // "15 Oct 2026, 8:10 am ACDT" — automation Recent activity shows the
@@ -1624,6 +1628,9 @@ export default function SimpleCRM() {
   // patching the server on every click — editing a weekly hours grid
   // one field at a time would otherwise fire a save per keystroke.
   const [availabilityDraft, setAvailabilityDraft] = useState(null);
+  // Round-robin calendars: whose hours the Availability tab is editing
+  // ("" = the calendar's own hours, else a user id from Users).
+  const [availabilityFor, setAvailabilityFor] = useState("");
   const [rulesDraft, setRulesDraft] = useState(null);
   const [videoDraft, setVideoDraft] = useState(null);
   const [calendarNameDraft, setCalendarNameDraft] = useState("");
@@ -1634,6 +1641,7 @@ export default function SimpleCRM() {
   useEffect(() => {
     if (!openCalendar) return;
     setAvailabilityDraft(openCalendar.availability);
+    setAvailabilityFor("");
     setRulesDraft({
       eventLengthMinutes: String(openCalendar.eventLengthMinutes),
       bufferMinutes: String(openCalendar.bufferMinutes),
@@ -2625,7 +2633,7 @@ export default function SimpleCRM() {
                         <button
                           key={b.id}
                           onClick={() => setContactsCalOpenId(b.id)}
-                          title={`${b.lead?.name || b.contactName} · ${formatBookingTime(b.startTime, b.calendarTimezone)} · ${b.calendarName}`}
+                          title={`${b.lead?.name || b.contactName} · ${formatBookingTime(b.startTime, b.calendarTimezone)} · ${b.calendarName}${b.hostName ? ` · with ${b.hostName}` : ""}`}
                           className={`w-full text-left rounded-md px-1.5 py-1 text-[11px] leading-tight truncate ${
                             b.status === "cancelled"
                               ? "bg-gray-100 text-gray-400 line-through"
@@ -10420,7 +10428,7 @@ export default function SimpleCRM() {
                 </div>
                 <div className="flex flex-col md:flex-row">
                   <div className="w-full md:w-48 shrink-0 border-b md:border-b-0 md:border-r border-gray-100 py-3 md:py-6 px-3 flex gap-1 overflow-x-auto md:block md:space-y-1">
-                    {CALENDAR_SETTINGS_SECTIONS.filter(({ key }) => key !== "team" || !isClientRole).map(({ key, label, icon: Icon }) => (
+                    {CALENDAR_SETTINGS_SECTIONS.filter(({ key }) => (key !== "team" && key !== "users") || !isClientRole).map(({ key, label, icon: Icon }) => (
                       <button
                         key={key}
                         onClick={() => setCalendarSettingsTab(key)}
@@ -10601,6 +10609,15 @@ export default function SimpleCRM() {
                       </div>
                     )}
 
+                    {calendarSettingsTab === "users" && !isClientRole && (
+                      <CalendarUsers
+                        calendar={openCalendar}
+                        teamUsers={teamUsers}
+                        saving={savingCalendar}
+                        onSave={(patch) => patchCalendar(openCalendar.id, patch)}
+                      />
+                    )}
+
                     {calendarSettingsTab === "team" && !isClientRole && (
                       <div className="max-w-lg space-y-4">
                         <h2 className="text-base font-bold">Team access</h2>
@@ -10662,13 +10679,61 @@ export default function SimpleCRM() {
                         <div className="flex items-center justify-between">
                           <h2 className="text-base font-bold">Availability</h2>
                           <button
-                            onClick={() => patchCalendar(openCalendar.id, { availability: availabilityDraft })}
+                            onClick={() =>
+                              availabilityFor
+                                ? patchCalendar(openCalendar.id, {
+                                    hosts: (openCalendar.hosts || []).map((h) =>
+                                      h.id === availabilityFor ? { ...h, availability: availabilityDraft } : h
+                                    ),
+                                  })
+                                : patchCalendar(openCalendar.id, { availability: availabilityDraft })
+                            }
                             disabled={savingCalendar}
                             className="bg-gray-900 text-white text-sm px-4 py-2 rounded-lg font-medium disabled:opacity-40"
                           >
                             Save availability
                           </button>
                         </div>
+                        {(openCalendar.hosts || []).length > 0 && (
+                          <div className="border border-gray-100 rounded-lg p-4 space-y-2">
+                            <label className="text-xs font-medium block text-gray-500">Whose hours</label>
+                            <Dropdown
+                              value={availabilityFor}
+                              onChange={(id) => {
+                                setAvailabilityFor(id);
+                                const host = (openCalendar.hosts || []).find((h) => h.id === id);
+                                setAvailabilityDraft((host && host.availability) || openCalendar.availability);
+                              }}
+                              options={[
+                                { value: "", label: "Calendar default (users without their own hours)" },
+                                ...(openCalendar.hosts || []).map((h) => ({
+                                  value: h.id,
+                                  label: `${h.name}${h.availability ? "" : " (using calendar default)"}`,
+                                })),
+                              ]}
+                            />
+                            {availabilityFor && (openCalendar.hosts || []).find((h) => h.id === availabilityFor)?.availability && (
+                              <button
+                                onClick={() => {
+                                  patchCalendar(openCalendar.id, {
+                                    hosts: (openCalendar.hosts || []).map((h) =>
+                                      h.id === availabilityFor ? { ...h, availability: null } : h
+                                    ),
+                                  });
+                                  setAvailabilityDraft(openCalendar.availability);
+                                }}
+                                disabled={savingCalendar}
+                                className="text-xs text-gray-500 hover:text-gray-800 font-medium"
+                              >
+                                Use the calendar default instead
+                              </button>
+                            )}
+                            <p className="text-xs text-gray-400">
+                              The booking page shows a time when any user is free. Each user&apos;s own calendar
+                              conflicts are set under Users.
+                            </p>
+                          </div>
+                        )}
                         {WEEKDAYS.map(({ key, label }) => {
                           const ranges = availabilityDraft[key] || [];
                           return (
@@ -11110,6 +11175,7 @@ export default function SimpleCRM() {
                                   <div>
                                     <p className="text-sm font-medium">
                                       {b.contactName}{" "}
+                                      {b.hostName && <span className="text-xs text-blue-600 font-normal">→ {b.hostName} </span>}
                                       {b.status === "cancelled" && (
                                         <span className="text-xs text-red-500 font-normal">
                                           (cancelled

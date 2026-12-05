@@ -905,11 +905,19 @@ export async function ensureSchema() {
     // Replaces the older calendar_bookings_no_double_book index, which
     // had no exception.
     await query(`ALTER TABLE calendar_bookings ADD COLUMN IF NOT EXISTS allow_overlap BOOLEAN NOT NULL DEFAULT false`);
+    // Round-robin calendars (Calendar settings → Users): each user's
+    // conflicts, booking calendar and hours, and who each booking went to.
+    await query(`ALTER TABLE calendars ADD COLUMN IF NOT EXISTS hosts JSONB NOT NULL DEFAULT '[]'`);
+    await query(`ALTER TABLE calendar_bookings ADD COLUMN IF NOT EXISTS host_id TEXT`);
+    await query(`ALTER TABLE calendar_bookings ADD COLUMN IF NOT EXISTS host_name TEXT`);
+    // One booking per slot per user: on a round-robin calendar two users
+    // can each have a call at the same time (host_id differs).
     await query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS calendar_bookings_no_double_book_v2
-      ON calendar_bookings (calendar_id, start_time)
+      CREATE UNIQUE INDEX IF NOT EXISTS calendar_bookings_no_double_book_v3
+      ON calendar_bookings (calendar_id, start_time, (COALESCE(host_id, '')))
       WHERE status = 'confirmed' AND NOT allow_overlap
     `);
+    await query(`DROP INDEX IF EXISTS calendar_bookings_no_double_book_v2`);
     await query(`DROP INDEX IF EXISTS calendar_bookings_no_double_book`);
     // Team-wide left-to-right order of the Contacts table's columns
     // (built-in keys like "__phone" plus criteria column keys). One row.
@@ -2912,6 +2920,40 @@ export function calendarConnectionFromRow(r, { includeSecrets = false } = {}) {
   return base;
 }
 
+// Calendar settings → Users: the people a round-robin calendar shares
+// its bookings between. Each: { id, userId, name, conflicts:
+// [{ connectionId, calendarIds }], bookingConnectionId,
+// bookingCalendarId (null = main calendar), availability (null = the
+// calendar's own hours) }. Empty = an ordinary single-person calendar.
+export function cleanCalendarHosts(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const h of raw.slice(0, 20)) {
+    if (!h || typeof h !== "object") continue;
+    const id = String(h.id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const avail = h.availability && typeof h.availability === "object" && !Array.isArray(h.availability) ? h.availability : null;
+    out.push({
+      id,
+      userId: Number.isInteger(Number(h.userId)) && Number(h.userId) > 0 ? Number(h.userId) : null,
+      name: String(h.name || "").replace(/[<>\r\n]/g, "").trim().slice(0, 80) || "Team member",
+      conflicts: (Array.isArray(h.conflicts) ? h.conflicts : [])
+        .map((c) => ({
+          connectionId: Number(c?.connectionId),
+          calendarIds: (Array.isArray(c?.calendarIds) ? c.calendarIds : []).map(String).filter(Boolean).slice(0, 30),
+        }))
+        .filter((c) => Number.isInteger(c.connectionId) && c.connectionId > 0)
+        .slice(0, 10),
+      bookingConnectionId: Number.isInteger(Number(h.bookingConnectionId)) && Number(h.bookingConnectionId) > 0 ? Number(h.bookingConnectionId) : null,
+      bookingCalendarId: h.bookingCalendarId ? String(h.bookingCalendarId).slice(0, 300) : null,
+      availability: avail,
+    });
+  }
+  return out;
+}
+
 export function calendarFromRow(r, { includeSecrets = false } = {}) {
   const connections = (Array.isArray(r.connections) ? r.connections : []).map((c) =>
     calendarConnectionFromRow(c, { includeSecrets })
@@ -2961,6 +3003,7 @@ export function calendarFromRow(r, { includeSecrets = false } = {}) {
     outlookCalendarId: target?.provider === "outlook" && bookingCalendarId !== "primary" ? bookingCalendarId : null,
     clashCrmCalendarIds: Array.isArray(r.clash_crm_calendar_ids) ? r.clash_crm_calendar_ids.map(Number) : [],
     assignedUserIds: (r.assigned_user_ids || []).map(Number),
+    hosts: cleanCalendarHosts(r.hosts),
     syncError: r.sync_error || null,
     syncErrorAt: r.sync_error_at || null,
     active: r.active,
@@ -3069,7 +3112,8 @@ export async function updateCalendar(id, patch) {
        send_calendar_invite = COALESCE($29, send_calendar_invite),
        attendance_confirm_text = CASE WHEN $30 THEN $31::text ELSE attendance_confirm_text END,
        hide_location_note = COALESCE($32, hide_location_note),
-       require_last_name = COALESCE($33, require_last_name)
+       require_last_name = COALESCE($33, require_last_name),
+       hosts = COALESCE($34::jsonb, hosts)
      WHERE id = $1
      RETURNING id`,
     [
@@ -3108,6 +3152,7 @@ export async function updateCalendar(id, patch) {
       patch.attendanceConfirmText || null,
       typeof patch.hideLocationNote === "boolean" ? patch.hideLocationNote : null,
       typeof patch.requireLastName === "boolean" ? patch.requireLastName : null,
+      Array.isArray(patch.hosts) ? JSON.stringify(cleanCalendarHosts(patch.hosts)) : null,
     ]
   );
   return rows[0] ? getCalendarById(rows[0].id) : null;
@@ -3458,6 +3503,8 @@ export function calendarBookingFromRow(r) {
     rescheduledAt: r.rescheduled_at || null,
     confirmationRequestedAt: r.confirmation_requested_at || null,
     meetLink: r.meet_link || null,
+    hostId: r.host_id || null,
+    hostName: r.host_name || null,
   };
 }
 
@@ -3536,12 +3583,23 @@ export async function countConfirmedBookingsOnDay(calendarId, dayStartISO, dayEn
   return count;
 }
 
+// When each user on a round-robin calendar was last given a booking
+// (cancelled ones count — it was still their turn). { hostId: Date }.
+export async function getHostLastAssigned(calendarId) {
+  const rows = await query(
+    `SELECT host_id, MAX(created_at) AS last FROM calendar_bookings
+      WHERE calendar_id = $1 AND host_id IS NOT NULL GROUP BY host_id`,
+    [calendarId]
+  );
+  return Object.fromEntries(rows.map((r) => [r.host_id, new Date(r.last)]));
+}
+
 export async function createCalendarBooking(b) {
   const cancelToken = crypto.randomBytes(16).toString("hex");
   const rows = await query(
     `INSERT INTO calendar_bookings
-       (calendar_id, contact_name, contact_email, contact_phone, notes, start_time, end_time, booker_timezone, cancel_token, allow_overlap)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       (calendar_id, contact_name, contact_email, contact_phone, notes, start_time, end_time, booker_timezone, cancel_token, allow_overlap, host_id, host_name)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
      RETURNING *`,
     [
       b.calendarId,
@@ -3554,6 +3612,8 @@ export async function createCalendarBooking(b) {
       b.bookerTimezone || null,
       cancelToken,
       Boolean(b.allowOverlap),
+      b.hostId || null,
+      b.hostName || null,
     ]
   );
   return calendarBookingFromRow(rows[0]);

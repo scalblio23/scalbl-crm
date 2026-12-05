@@ -48,8 +48,53 @@ function busyCalendarIds(calendar, connection) {
 // Fails open per account (logged, nothing added) — a token hiccup
 // shouldn't take the booking widget down.
 export async function getExternalBusy(calendar, timeMinISO, timeMaxISO, logTag = "[calendarSync]") {
-  const lookups = (calendar.connections || []).map((connection) => {
-    const ids = busyCalendarIds(calendar, connection);
+  const sources = (calendar.connections || []).map((connection) => ({ connection, ids: busyCalendarIds(calendar, connection) }));
+  return getBusyFromSources(sources, timeMinISO, timeMaxISO, logTag);
+}
+
+// One round-robin user's busy time (Calendar settings → Users): the
+// calendars ticked under "Conflicts from", plus the calendar their
+// bookings go into. Only their accounts — another user's busy time
+// never blocks them.
+export async function getHostBusy(calendar, host, timeMinISO, timeMaxISO, logTag = "[calendarSync]") {
+  const byConnection = new Map();
+  const add = (connectionId, ids) => {
+    const connection = (calendar.connections || []).find((c) => c.id === Number(connectionId));
+    if (!connection || !ids.length) return;
+    const entry = byConnection.get(connection.id) || { connection, ids: [] };
+    entry.ids = [...new Set([...entry.ids, ...ids])];
+    byConnection.set(connection.id, entry);
+  };
+  for (const c of host.conflicts || []) add(c.connectionId, c.calendarIds);
+  if (host.bookingConnectionId) add(host.bookingConnectionId, [host.bookingCalendarId || "primary"]);
+  return getBusyFromSources([...byConnection.values()], timeMinISO, timeMaxISO, logTag);
+}
+
+// The calendar as seen from one user's booking target, so the event
+// helpers (which read googleConnected/googleConnectionId/…) write to
+// that user's calendar. Falls back to the calendar's own target when
+// the user has no booking calendar set.
+export function calendarForHost(calendar, host) {
+  const target = host && (calendar.connections || []).find((c) => c.id === Number(host.bookingConnectionId));
+  if (!target) return calendar;
+  const calId = host.bookingCalendarId || null;
+  return {
+    ...calendar,
+    bookingConnectionId: target.id,
+    bookingCalendarId: calId,
+    googleConnected: target.provider === "google",
+    googleEmail: target.provider === "google" ? target.email : null,
+    googleConnectionId: target.provider === "google" ? target.id : null,
+    googleCalendarId: target.provider === "google" ? calId || "primary" : "primary",
+    outlookConnected: target.provider === "outlook",
+    outlookEmail: target.provider === "outlook" ? target.email : null,
+    outlookConnectionId: target.provider === "outlook" ? target.id : null,
+    outlookCalendarId: target.provider === "outlook" && calId !== "primary" ? calId : null,
+  };
+}
+
+async function getBusyFromSources(sources, timeMinISO, timeMaxISO, logTag) {
+  const lookups = sources.map(({ connection, ids }) => {
     if (!ids.length) return [];
     if (connection.provider === "google") {
       return getValidConnectionAccessToken(connection)
@@ -141,7 +186,10 @@ function eventDetails(calendar, booking) {
 // calendar", unless it's already on one (so it's also the retry).
 // Returns { ok, errors: [string] } and records the outcome on the
 // booking and the calendar.
-export async function pushBookingToCalendars(calendar, booking) {
+export async function pushBookingToCalendars(calendarIn, booking) {
+  // A round-robin booking goes into its assigned user's calendar.
+  const host = booking.hostId ? (calendarIn.hosts || []).find((h) => h.id === booking.hostId) : null;
+  const calendar = host ? calendarForHost(calendarIn, host) : calendarIn;
   const { summary, description, location } = eventDetails(calendar, booking);
   const errors = [];
   const alreadyOnACalendar = Boolean(booking.googleEventId || booking.outlookEventId);
