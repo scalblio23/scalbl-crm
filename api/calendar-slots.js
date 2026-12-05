@@ -12,6 +12,7 @@
 import { withSchemaRetry, getCalendarBySlug, getConfirmedBookingsInRange } from "../server/db.js";
 import { getCrmClashBusy, getExternalBusy } from "../server/calendarSync.js";
 import { computeAvailableSlots } from "../server/calendarAvailability.js";
+import { hasHosts, computeHostSlots } from "../server/calendarHosts.js";
 
 export default async function handler(req, res) {
   try {
@@ -23,6 +24,20 @@ export default async function handler(req, res) {
 
     const fromISO = `${from}T00:00:00.000Z`;
     const toISO = `${to}T23:59:59.999Z`;
+
+    // Round-robin calendar: any user's free time, each against only
+    // their own conflicts and bookings (server/calendarHosts.js).
+    if (hasHosts(calendar)) {
+      const [crmBusy, existingBookings] = await Promise.all([
+        withSchemaRetry(() => getCrmClashBusy(calendar, fromISO, toISO)),
+        withSchemaRetry(() => getConfirmedBookingsInRange(calendar.id, fromISO, toISO)),
+      ]);
+      const merged = await computeHostSlots({
+        calendar, fromDate: from, toDate: to, fromISO, toISO, existingBookings, externalBusy: crmBusy, logTag: "[api/calendar-slots]",
+      });
+      res.setHeader("Cache-Control", "public, s-maxage=15, stale-while-revalidate=45");
+      return res.status(200).json({ slots: merged.map(({ startUTC, endUTC }) => ({ startUTC, endUTC })) });
+    }
 
     // Fails open per provider (no busy time applied) — safer for a
     // booking widget than failing the whole page over a token hiccup.

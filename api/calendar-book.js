@@ -22,6 +22,8 @@ import { queueAutomationsForTrigger, startQueuedRuns } from "../server/automatio
 import { afterResponse } from "../server/afterResponse.js";
 import { workflowFor, createWorkflowGoogleEvent, onWorkflowBookingCreated } from "../server/patientReminders.js";
 import { requireAuth, hasFullAccess } from "../server/auth.js";
+import { hasHosts, computeHostSlots, pickHost } from "../server/calendarHosts.js";
+import { getHostLastAssigned } from "../server/db.js";
 
 function formatInZone(iso, timeZone) {
   return new Intl.DateTimeFormat("en-US", {
@@ -125,6 +127,12 @@ async function runAfterBooking({ booking, calendar, queued, name, email, phone, 
   if (owner?.email && !missingEmailEnv().length) {
     work.push(ownerNotificationEmail({ calendar, owner, name, email, phone, notes, startUTC }));
   }
+  // Round-robin calendar: the user the call went to is told too.
+  const host = booking.hostId ? (calendar.hosts || []).find((h) => h.id === booking.hostId) : null;
+  if (host?.userId && host.userId !== calendar.ownerUserId && !missingEmailEnv().length) {
+    const hostUser = await getUserById(host.userId).catch(() => null);
+    if (hostUser?.email) work.push(ownerNotificationEmail({ calendar, owner: hostUser, name, email, phone, notes, startUTC }));
+  }
   if (phone && !hasCustomBookingAutomation && !missingSmsEnv().length) {
     work.push(
       (async () => {
@@ -188,14 +196,31 @@ export default async function handler(req, res) {
     nextDateStr.setUTCDate(nextDateStr.getUTCDate() + 1);
     const dayStartISO = `${prevDateStr.toISOString().slice(0, 10)}T00:00:00.000Z`;
     const dayEndISO = `${nextDateStr.toISOString().slice(0, 10)}T23:59:59.999Z`;
-    const [providerBusy, crmBusy, existingBookings] = await Promise.all([
-      getExternalBusy(calendar, dayStartISO, dayEndISO, "[api/calendar-book]"),
-      getCrmClashBusy(calendar, dayStartISO, dayEndISO),
-      withSchemaRetry(() => getConfirmedBookingsInRange(calendar.id, dayStartISO, dayEndISO)),
-    ]);
-    const externalBusy = [...providerBusy, ...crmBusy];
-    const daySlots = computeAvailableSlots({ calendar, fromDate: dateStr, toDate: dateStr, googleBusy: externalBusy, existingBookings });
-    const stillFree = override || daySlots.some((s) => s.startUTC === startUTC && s.endUTC === endUTC);
+    // Round-robin calendar: who's free for this slot, then whose turn it is.
+    let host = null;
+    let stillFree;
+    if (hasHosts(calendar)) {
+      const [crmBusy, existingBookings, lastAssigned] = await Promise.all([
+        getCrmClashBusy(calendar, dayStartISO, dayEndISO),
+        withSchemaRetry(() => getConfirmedBookingsInRange(calendar.id, dayStartISO, dayEndISO)),
+        withSchemaRetry(() => getHostLastAssigned(calendar.id)),
+      ]);
+      const hostSlots = await computeHostSlots({
+        calendar, fromDate: dateStr, toDate: dateStr, fromISO: dayStartISO, toISO: dayEndISO, existingBookings, externalBusy: crmBusy, logTag: "[api/calendar-book]",
+      });
+      const slot = hostSlots.find((s) => s.startUTC === startUTC && s.endUTC === endUTC);
+      stillFree = override || Boolean(slot);
+      host = pickHost(calendar, slot ? slot.hostIds : [], lastAssigned);
+    } else {
+      const [providerBusy, crmBusy, existingBookings] = await Promise.all([
+        getExternalBusy(calendar, dayStartISO, dayEndISO, "[api/calendar-book]"),
+        getCrmClashBusy(calendar, dayStartISO, dayEndISO),
+        withSchemaRetry(() => getConfirmedBookingsInRange(calendar.id, dayStartISO, dayEndISO)),
+      ]);
+      const externalBusy = [...providerBusy, ...crmBusy];
+      const daySlots = computeAvailableSlots({ calendar, fromDate: dateStr, toDate: dateStr, googleBusy: externalBusy, existingBookings });
+      stillFree = override || daySlots.some((s) => s.startUTC === startUTC && s.endUTC === endUTC);
+    }
     if (!stillFree) {
       return res.status(409).json({ error: "That time was just booked — please pick another slot." });
     }
@@ -214,6 +239,8 @@ export default async function handler(req, res) {
         bookerTimezone: timezone || calendar.timezone,
         // A staff override may share a slot that's already booked.
         allowOverlap: Boolean(override),
+        hostId: host?.id || null,
+        hostName: host?.name || null,
       }));
     } catch (err) {
       // Unique-index violation = someone else won the exact race.
@@ -260,6 +287,7 @@ export default async function handler(req, res) {
       whenText: bookerWhen,
       timezone: timezone || calendar.timezone,
       appointmentStartUTC: startUTC,
+      hostName: booking.hostName || calendar.hostName || "",
     }).catch((err) => {
       console.error("[api/calendar-book] automation trigger failed", err);
       return [];
