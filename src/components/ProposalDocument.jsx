@@ -1,7 +1,13 @@
 // The Scalbl proposal itself — the same document the lead sees on their
 // signing link (src/ProposalPage.jsx) and the team previews in the
 // Proposals tab. Only the client's name, the monthly amount and the
-// period vary; everything else is fixed copy. `signBlock` is whatever
+// period vary; everything else is fixed copy.
+//
+// Two templates: "standard" (monthly fee or pay in full) and
+// "videography" — the full service plus a videography session every
+// quarter, sold as one package: `amount` is the package price for
+// `period` months (default $10,000 for 6) and `payInFull` is the price
+// of an optional further period of the same length (default $5,000). `signBlock` is whatever
 // goes under the Terms of Service (the signature box).
 import React from "react";
 
@@ -112,13 +118,19 @@ function Stars() {
   );
 }
 
-export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, signBlock, docRef }) {
+export const PROPOSAL_TEMPLATES = [
+  { key: "standard", label: "Standard" },
+  { key: "videography", label: "Videography" },
+];
+
+export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, signBlock, docRef }) {
   const fullName = String(name || "").trim();
   const first = fullName.split(/\s+/)[0] || "";
-  const amountText = money(amount) || "$0";
+  const video = template === "videography";
+  const amountText = money(amount) || (video ? "$10,000" : "$0");
   const periodLabel = periodText(period);
   const emailIncluded = !!includesEmail;
-  const payInFullText = money(payInFull) || "$6,000";
+  const payInFullText = money(payInFull) || (video ? "$5,000" : "$6,000");
 
   return (
     <article className="sp-paper" ref={docRef}>
@@ -161,6 +173,12 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
           An in-house Australian calling team, calling your leads for you to qualify them and add them directly onto
           your calendar.
         </li>
+        {video && (
+          <li>
+            Professionally shot video creatives: we film all of your ad content ourselves, with a videography session
+            every quarter.
+          </li>
+        )}
       </ul>
 
       <div className="sp-band">Here's How Our Service Works</div>
@@ -186,7 +204,14 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
           </div>
           <div className="sp-cell">
             <b>Payment terms</b>
-            {emailIncluded ? (
+            {video ? (
+              <>
+                <strong>{amountText}</strong> covering <strong>{periodLabel} of our full service</strong>, including{" "}
+                {emailIncluded ? "email marketing and " : ""}quarterly videography sessions, plus a separate advertising
+                budget of <strong>$50–$100 per day</strong>. Option to add a further{" "}
+                <strong>{periodLabel} for {payInFullText}</strong>.
+              </>
+            ) : emailIncluded ? (
               <>
                 {amountText}/month management fee, which includes email marketing, plus a separate advertising budget of{" "}
                 <strong>$50–$100 per day</strong> or <strong>{payInFullText} pay in full</strong> covering{" "}
@@ -209,10 +234,17 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
             <b>CRM Integration &amp; Build</b>We plug directly into your GoHighLevel or existing system and assist with
             the build out,
           </div>
+          {video && (
+            <div className="sp-cell blue">
+              <b>Quarterly Videography Session</b>Every quarter we film all of your ad creatives, so your ads are always
+              fresh, professional and shot by us.
+            </div>
+          )}
           {/* Email marketing is only mentioned on proposals that include it. */}
           {emailIncluded && (
             <div className="sp-cell">
-              <b>Email Marketing</b>Included in the monthly management fee, for email automations and newsletter emails.
+              <b>Email Marketing</b>Included in {video ? "the package" : "the monthly management fee"}, for email automations
+              and newsletter emails.
             </div>
           )}
         </div>
@@ -292,13 +324,22 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
 
       <div className="sp-tos">
         <p className="lead">
-          Services Provided Henry Fortunatow (Scalbl.io) will provide advertising and appointment-setting services
+          Services Provided Henry Fortunatow (Scalbl.io) will provide{" "}
+          {video ? "advertising, appointment-setting and videography services" : "advertising and appointment-setting services"}{" "}
           ("Services") as agreed upon in writing or electronically between both parties.
         </p>
 
         <h3>Payment Authorization</h3>
         <p>
-          {emailIncluded ? (
+          {video ? (
+            <>
+              By engaging our services, the Client agrees to a{" "}
+              <strong>one-time payment of {amountText} covering {periodLabel} of service</strong>, including our full
+              advertising and appointment-setting service{emailIncluded ? ", email marketing" : ""} and a videography
+              session every quarter, plus a separate advertising budget of <strong>$50–$100 per day</strong> paid by the
+              Client. The Client may extend the agreement by a further <strong>{periodLabel} for {payInFullText}</strong>.
+            </>
+          ) : emailIncluded ? (
             <>
               By engaging our services, the Client agrees to either a{" "}
               <strong>monthly management fee of {amountText}, which includes email marketing</strong>, plus a separate
