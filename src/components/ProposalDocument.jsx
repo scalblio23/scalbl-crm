@@ -56,6 +56,9 @@ export const PROPOSAL_CSS = `
 .sp-paper ul{margin:0 10px 26px;padding-left:40px;font-size:15px;line-height:1.55;list-style:disc}
 .sp-band{background:var(--blue-band);color:#fff;text-align:center;font-weight:700;font-size:23px;padding:22px 12px;margin:0 0 20px}
 .sp-band.tight{margin-bottom:0}
+.sp-guarantee{margin:0 0 28px}
+.sp-guarantee h3{font-size:17px;font-weight:700;margin:16px 10px 8px}
+.sp-guarantee li{margin-bottom:8px}
 .sp-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:0 0 28px}
 .sp-col{display:flex;flex-direction:column}
 .sp-cell{padding:10px 10px 14px;font-size:14.5px;line-height:1.5}
@@ -123,7 +126,9 @@ export const PROPOSAL_TEMPLATES = [
   { key: "videography", label: "Videography" },
 ];
 
-export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, signBlock, docRef }) {
+export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, signBlock, docRef }) {
+  // Optional booking guarantee: average qualified bookings per month.
+  const guarantee = Number(guaranteeBookings) > 0 ? Number(guaranteeBookings) : 0;
   const fullName = String(name || "").trim();
   const first = fullName.split(/\s+/)[0] || "";
   const video = template === "videography";
@@ -237,7 +242,8 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
           {video && (
             <div className="sp-cell blue">
               <b>Quarterly Videography Session</b>Every quarter we film all of your ad creatives, so your ads are always
-              fresh, professional and shot by us.
+              fresh, professional and shot by us. Sessions are booked for the first month of every quarter, aiming for
+              the first two weeks of that month.
             </div>
           )}
           {/* Email marketing is only mentioned on proposals that include it. */}
@@ -249,6 +255,45 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
           )}
         </div>
       </div>
+
+      {guarantee > 0 && (
+        <>
+          <div className="sp-band">Our Booking Guarantee</div>
+          <div className="sp-guarantee">
+            <p>
+              <strong>
+                We guarantee an average of {guarantee} qualified bookings per month on a daily ad spend of $50–$100.
+              </strong>
+            </p>
+            <h3>How the guarantee works</h3>
+            <ul>
+              <li>
+                <strong>Qualified lead:</strong> a lead who meets objective criteria agreed with you, usually 3–4 points
+                such as industry, budget and similar.
+              </li>
+              <li>
+                <strong>Booking:</strong> an appointment the lead has agreed to attend at a set time, via Zoom or phone
+                call. This may include no-shows.
+              </li>
+              <li>
+                <strong>No-shows:</strong> while we can&apos;t control no-shows, we will always attempt to follow them up
+                and replace them.
+              </li>
+              <li>
+                <strong>If we fall short:</strong> if for whatever reason we don&apos;t meet the agreed average of
+                bookings per month, we will work for free until the standard is met. If the standard is still not met
+                within a reasonable, agreed time frame, you will be refunded a percentage of your fee based on the
+                percentage of bookings you did not receive. For example, if you were promised 30 bookings and received
+                15, you would receive a 50% refund on your fee.
+              </li>
+            </ul>
+            <p>
+              Most clients get well above their booking guarantee. This is a safeguard, so you know you&apos;re
+              protected as a business.
+            </p>
+          </div>
+        </>
+      )}
 
       <div className="sp-band tight">Client Testimonials</div>
 
@@ -357,8 +402,36 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
           )}
         </p>
 
+        {guarantee > 0 && (
+          <>
+            <h3 style={{ marginTop: 28 }}>Booking Guarantee</h3>
+            <p>
+              Scalbl.io guarantees an average of <strong>{guarantee} qualified bookings per month</strong>, provided the
+              Client maintains an advertising budget of $50–$100 per day. A qualified lead meets the objective criteria
+              (usually 3–4 points, such as industry and budget) agreed between both parties. A booking is an
+              appointment the lead agrees to attend at a set time via Zoom or phone call, and may include no-shows,
+              which Scalbl.io will attempt to follow up and replace. If the agreed monthly average is not met,
+              Scalbl.io will continue providing the Services at no charge until it is met. If it is still not met
+              within a reasonable time frame agreed by both parties, the Client will be refunded a percentage of
+              their fee equal to the percentage of guaranteed bookings not delivered.
+            </p>
+          </>
+        )}
+        {video && (
+          <>
+            <h3 style={{ marginTop: 28 }}>Videography</h3>
+            <p>
+              A videography session is held every quarter. Sessions are booked for the first month of each quarter,
+              aiming for the first two weeks of that month.
+            </p>
+          </>
+        )}
+
         <h3 style={{ marginTop: 28 }}>Refunds</h3>
-        <p>All payments are non-refundable once services for that period have been rendered or campaigns have launched.</p>
+        <p>
+          All payments are non-refundable once services for that period have been rendered or campaigns have launched
+          {guarantee > 0 ? ", except as set out under Booking Guarantee." : "."}
+        </p>
 
         <h3>
           Client Responsibilities <span style={{ fontWeight: 700 }}>The Client agrees to</span>:

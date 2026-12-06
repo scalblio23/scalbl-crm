@@ -19,6 +19,7 @@ function publicView(p) {
     payInFull: p.payInFull,
     includesEmail: p.includesEmail,
     template: p.template,
+    guaranteeBookings: p.guaranteeBookings,
     status: p.status,
     signedDate: p.signedDate,
     signedAt: p.signedAt,
