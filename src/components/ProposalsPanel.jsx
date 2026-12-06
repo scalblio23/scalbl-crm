@@ -23,7 +23,7 @@ const STATUS_STYLES = {
   finished: { label: "Finished", cls: "bg-green-50 text-green-700 border-green-200" },
 };
 
-const EMPTY_FORM = { name: "", company: "", amount: "", period: 3, payInFull: "", includesEmail: false, template: "standard" };
+const EMPTY_FORM = { name: "", company: "", amount: "", period: 3, payInFull: "", includesEmail: false, template: "standard", guaranteeBookings: "" };
 // Videography: amount = the package price for the period, payInFull =
 // the optional further period. Picking it fills in the usual deal.
 const VIDEO_DEFAULTS = { amount: "10000", period: 6, payInFull: "5000" };
@@ -49,7 +49,7 @@ function useCopy() {
   return [copied, copy];
 }
 
-function DocPreview({ name, amount, period, payInFull, includesEmail, template }) {
+function DocPreview({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings }) {
   return (
     <div className="sp-root bg-[#f3f5f9] rounded-lg border border-gray-200 py-6 px-3">
       <style>{PROPOSAL_CSS}</style>
@@ -60,6 +60,7 @@ function DocPreview({ name, amount, period, payInFull, includesEmail, template }
         payInFull={payInFull}
         includesEmail={includesEmail}
         template={template}
+        guaranteeBookings={guaranteeBookings}
         signBlock={<PlaceholderSignBlock name={name} />}
       />
     </div>
@@ -343,6 +344,17 @@ export default function ProposalsPanel() {
                   autoComplete="off"
                 />
               </label>
+              <label className="text-xs text-gray-500 font-medium space-y-1">
+                <span>Booking guarantee (bookings/month)</span>
+                <input
+                  className={inputCls}
+                  value={form.guaranteeBookings}
+                  onChange={(e) => setForm({ ...form, guaranteeBookings: e.target.value.replace(/[^0-9]/g, "") })}
+                  placeholder="None"
+                  inputMode="numeric"
+                  autoComplete="off"
+                />
+              </label>
               <label className="text-xs text-gray-500 font-medium flex items-center gap-2 pt-5">
                 <input
                   type="checkbox"
@@ -402,6 +414,7 @@ export default function ProposalsPanel() {
               payInFull={form.payInFull}
               includesEmail={form.includesEmail}
               template={form.template}
+              guaranteeBookings={form.guaranteeBookings}
             />
           </div>
         </div>

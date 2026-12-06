@@ -42,6 +42,7 @@ export default async function handler(req, res) {
         const payInFull = String(req.body?.payInFull || "").replace(/[^0-9.]/g, "").slice(0, 20);
         const includesEmail = !!req.body?.includesEmail;
         const template = req.body?.template ? String(req.body.template) : undefined;
+        const guaranteeBookings = req.body?.guaranteeBookings !== undefined ? req.body.guaranteeBookings : undefined;
         if (!name) return res.status(400).json({ error: "Add the client's name first." });
         if (!amount) return res.status(400).json({ error: "Add the monthly amount first." });
         if (period < 1 || period > 12) return res.status(400).json({ error: "Period must be 1–12 months." });
@@ -53,6 +54,7 @@ export default async function handler(req, res) {
           payInFull,
           includesEmail,
           template,
+          guaranteeBookings,
           createdBy: Number.isInteger(user.id) ? user.id : null,
         });
         return res.status(201).json({ proposal });
@@ -65,10 +67,11 @@ export default async function handler(req, res) {
         const payInFull = String(req.body?.payInFull || "").replace(/[^0-9.]/g, "").slice(0, 20);
         const includesEmail = !!req.body?.includesEmail;
         const template = req.body?.template ? String(req.body.template) : undefined;
+        const guaranteeBookings = req.body?.guaranteeBookings !== undefined ? req.body.guaranteeBookings : undefined;
         if (!id) return res.status(400).json({ error: "Missing id" });
         if (!amount) return res.status(400).json({ error: "Add the monthly amount first." });
         if (period < 1 || period > 12) return res.status(400).json({ error: "Period must be 1–12 months." });
-        const proposal = await updateProposal(id, { amount, period, payInFull, includesEmail, template });
+        const proposal = await updateProposal(id, { amount, period, payInFull, includesEmail, template, guaranteeBookings });
         if (!proposal) return res.status(404).json({ error: "Proposal not found, or it has already been signed." });
         return res.status(200).json({ proposal });
       }
