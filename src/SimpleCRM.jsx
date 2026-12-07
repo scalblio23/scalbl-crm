@@ -2950,7 +2950,9 @@ export default function SimpleCRM() {
         sortKey: col.key,
         header: <span>{col.label}</span>,
         custom: col,
-        tdClass: "px-5 py-2.5 min-w-[130px] max-w-[220px]",
+        // Clipped so a long value (e.g. a Meta form name) can't spill
+        // into the next columns; the full value shows on hover.
+        tdClass: "px-5 py-2.5 min-w-[130px] max-w-[220px] overflow-hidden",
         cell: (c) => renderContactCell(c, col),
       },
     ]),
@@ -4327,9 +4329,11 @@ export default function SimpleCRM() {
         );
       }
       return (
-        <button onClick={() => setEditingContactCell(cellKey)} className="w-full text-left">
+        <button onClick={() => setEditingContactCell(cellKey)} className="w-full text-left" title={value ? String(value) : undefined}>
           {value ? (
-            <span className={`text-xs px-2 py-1 rounded-full border whitespace-nowrap ${selectOptionColor(col, value)}`}>
+            <span
+              className={`inline-block max-w-full align-middle truncate text-xs px-2 py-1 rounded-full border whitespace-nowrap ${selectOptionColor(col, value)}`}
+            >
               {value}
             </span>
           ) : (
