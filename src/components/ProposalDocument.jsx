@@ -126,7 +126,7 @@ export const PROPOSAL_TEMPLATES = [
   { key: "videography", label: "Videography" },
 ];
 
-export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, signBlock, docRef }) {
+export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, signBlock, docRef }) {
   // Optional booking guarantee: average qualified bookings per month.
   const guarantee = Number(guaranteeBookings) > 0 ? Number(guaranteeBookings) : 0;
   const fullName = String(name || "").trim();
@@ -136,6 +136,16 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
   const periodLabel = periodText(period);
   const emailIncluded = !!includesEmail;
   const payInFullText = money(payInFull) || (video ? "$5,000" : "$6,000");
+  // Standard template with videography added: the monthly option pays
+  // this fee on top for videography; the pay-in-full option includes it.
+  const videoFeeText = video ? "" : money(videographyFee);
+  const filmed = video || Boolean(videoFeeText);
+  const plusVideo = videoFeeText ? (
+    <>
+      {" "}plus <strong>{videoFeeText}</strong> for videography
+    </>
+  ) : null;
+  const inclVideo = videoFeeText ? ", including videography" : "";
 
   return (
     <article className="sp-paper" ref={docRef}>
@@ -178,7 +188,7 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
           An in-house Australian calling team, calling your leads for you to qualify them and add them directly onto
           your calendar.
         </li>
-        {video && (
+        {filmed && (
           <li>
             Professionally shot video creatives: we film all of your ad content ourselves, with a videography session
             every quarter.
@@ -218,15 +228,18 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
               </>
             ) : emailIncluded ? (
               <>
-                {amountText}/month management fee, which includes email marketing, plus a separate advertising budget of{" "}
-                <strong>$50–$100 per day</strong> or <strong>{payInFullText} pay in full</strong> covering{" "}
+                {amountText}/month management fee, which includes email marketing,{plusVideo}
+                {videoFeeText ? "," : ""} plus a separate advertising
+                budget of <strong>$50–$100 per day</strong> or <strong>{payInFullText} pay in full</strong> covering{" "}
                 <strong>{periodLabel} of management services</strong>
+                {inclVideo}
               </>
             ) : (
               <>
-                {amountText}/month management fee, plus a separate advertising budget of <strong>$50–$100 per day</strong>{" "}
-                or <strong>{payInFullText} initial payment</strong> covering{" "}
+                {amountText}/month management fee{plusVideo}, plus a separate advertising budget of{" "}
+                <strong>$50–$100 per day</strong> or <strong>{payInFullText} initial payment</strong> covering{" "}
                 <strong>{periodLabel} of management services</strong>
+                {inclVideo}
               </>
             )}
           </div>
@@ -239,7 +252,7 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
             <b>CRM Integration &amp; Build</b>We plug directly into your GoHighLevel or existing system and assist with
             the build out,
           </div>
-          {video && (
+          {filmed && (
             <div className="sp-cell blue">
               <b>Quarterly Videography Session</b>Every quarter we film all of your ad creatives, so your ads are always
               fresh, professional and shot by us. Sessions are booked for the first month of every quarter, aiming for
@@ -370,7 +383,7 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
       <div className="sp-tos">
         <p className="lead">
           Services Provided Henry Fortunatow (Scalbl.io) will provide{" "}
-          {video ? "advertising, appointment-setting and videography services" : "advertising and appointment-setting services"}{" "}
+          {filmed ? "advertising, appointment-setting and videography services" : "advertising and appointment-setting services"}{" "}
           ("Services") as agreed upon in writing or electronically between both parties.
         </p>
 
@@ -387,16 +400,22 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
           ) : emailIncluded ? (
             <>
               By engaging our services, the Client agrees to either a{" "}
-              <strong>monthly management fee of {amountText}, which includes email marketing</strong>, plus a separate
-              advertising budget of <strong>$50–$100 per day</strong>, or a{" "}
-              <strong>one-time pay in full of {payInFullText} covering {periodLabel} of service</strong>. Advertising
+              <strong>monthly management fee of {amountText}, which includes email marketing</strong>
+              {plusVideo}, plus a separate advertising budget of <strong>$50–$100 per day</strong>, or a{" "}
+              <strong>
+                one-time pay in full of {payInFullText} covering {periodLabel} of service{inclVideo}
+              </strong>
+              . Advertising
               spend is separate from the {payInFullText} package and is paid by the Client.
             </>
           ) : (
             <>
               By engaging our services, the Client agrees to either a{" "}
-              <strong>monthly management fee of {amountText}</strong>, plus a separate advertising budget of{" "}
-              <strong>$50–$100 per day</strong>, or a <strong>one-time payment of {payInFullText} covering {periodLabel} of service</strong>
+              <strong>monthly management fee of {amountText}</strong>
+              {plusVideo}, plus a separate advertising budget of <strong>$50–$100 per day</strong>, or a{" "}
+              <strong>
+                one-time payment of {payInFullText} covering {periodLabel} of service{inclVideo}
+              </strong>
               . Advertising spend is separate from the {payInFullText} package and is paid by the Client.
             </>
           )}
@@ -417,7 +436,7 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
             </p>
           </>
         )}
-        {video && (
+        {filmed && (
           <>
             <h3 style={{ marginTop: 28 }}>Videography</h3>
             <p>

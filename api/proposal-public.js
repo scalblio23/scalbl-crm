@@ -20,6 +20,7 @@ function publicView(p) {
     includesEmail: p.includesEmail,
     template: p.template,
     guaranteeBookings: p.guaranteeBookings,
+    videographyFee: p.videographyFee,
     status: p.status,
     signedDate: p.signedDate,
     signedAt: p.signedAt,
