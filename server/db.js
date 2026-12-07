@@ -902,6 +902,8 @@ export async function ensureSchema() {
     await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS template TEXT NOT NULL DEFAULT 'standard'`);
     // Optional booking guarantee: average qualified bookings per month (null = none).
     await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS guarantee_bookings INTEGER`);
+    // Standard template + videography: the monthly option's videography fee.
+    await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS videography_fee TEXT`);
     // One confirmed booking per calendar per start time — except a
     // staff override that deliberately shares a slot (allow_overlap).
     // Replaces the older calendar_bookings_no_double_book index, which
@@ -4612,6 +4614,7 @@ function proposalFromRow(r, { withSignature = false } = {}) {
     includesEmail: !!r.includes_email,
     template: r.template || "standard",
     guaranteeBookings: r.guarantee_bookings || null,
+    videographyFee: r.videography_fee || "",
     status: r.status,
     signedDate: r.signed_date || "",
     signedAt: r.signed_at,
@@ -4624,7 +4627,7 @@ function proposalFromRow(r, { withSignature = false } = {}) {
 
 export async function getProposals() {
   const rows = await query(
-    `SELECT p.id, p.token, p.client_name, p.company, p.amount, p.period, p.pay_in_full, p.includes_email, p.template, p.guarantee_bookings,
+    `SELECT p.id, p.token, p.client_name, p.company, p.amount, p.period, p.pay_in_full, p.includes_email, p.template, p.guarantee_bookings, p.videography_fee,
             p.status, p.signed_date, p.signed_at, p.created_at, u.name AS created_by_name
        FROM proposals p LEFT JOIN users u ON u.id = p.created_by
       ORDER BY p.created_at DESC`
@@ -4637,10 +4640,12 @@ const templateKey = (t) => (PROPOSAL_TEMPLATE_KEYS.includes(t) ? t : "standard")
 
 const guaranteeValue = (g) => (Number.isInteger(Number(g)) && Number(g) > 0 && Number(g) <= 1000 ? Number(g) : null);
 
-export async function createProposal({ name, company, amount, period, payInFull, includesEmail, template, guaranteeBookings, createdBy }) {
+const feeValue = (v) => String(v ?? "").replace(/[^0-9.]/g, "").slice(0, 20) || null;
+
+export async function createProposal({ name, company, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, createdBy }) {
   const rows = await query(
-    `INSERT INTO proposals (token, client_name, company, amount, period, pay_in_full, includes_email, created_by, template, guarantee_bookings)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+    `INSERT INTO proposals (token, client_name, company, amount, period, pay_in_full, includes_email, created_by, template, guarantee_bookings, videography_fee)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
     [
       crypto.randomBytes(18).toString("base64url"),
       name,
@@ -4652,6 +4657,7 @@ export async function createProposal({ name, company, amount, period, payInFull,
       createdBy || null,
       templateKey(template),
       guaranteeValue(guaranteeBookings),
+      feeValue(videographyFee),
     ]
   );
   return proposalFromRow(rows[0]);
@@ -4659,18 +4665,20 @@ export async function createProposal({ name, company, amount, period, payInFull,
 
 // Pricing on a proposal that hasn't been signed yet. A signed proposal
 // stays as the lead agreed to it.
-export async function updateProposal(id, { amount, period, payInFull, includesEmail, template, guaranteeBookings }) {
+export async function updateProposal(id, { amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee }) {
   const rows = await query(
     `UPDATE proposals
         SET amount = $2, period = $3, pay_in_full = $4, includes_email = $5,
             template = COALESCE($6, template),
             guarantee_bookings = CASE WHEN $7 THEN $8::int ELSE guarantee_bookings END,
+            videography_fee = CASE WHEN $9 THEN $10 ELSE videography_fee END,
             updated_at = now()
       WHERE id = $1 AND status = 'pending'
       RETURNING *`,
     [
       id, amount, period, payInFull || null, !!includesEmail, template ? templateKey(template) : null,
       guaranteeBookings !== undefined, guaranteeValue(guaranteeBookings),
+      videographyFee !== undefined, feeValue(videographyFee),
     ]
   );
   return rows[0] ? proposalFromRow(rows[0]) : null;

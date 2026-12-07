@@ -23,7 +23,7 @@ const STATUS_STYLES = {
   finished: { label: "Finished", cls: "bg-green-50 text-green-700 border-green-200" },
 };
 
-const EMPTY_FORM = { name: "", company: "", amount: "", period: 3, payInFull: "", includesEmail: false, template: "standard", guaranteeBookings: "" };
+const EMPTY_FORM = { name: "", company: "", amount: "", period: 3, payInFull: "", includesEmail: false, template: "standard", guaranteeBookings: "", videographyFee: "" };
 // Videography: amount = the package price for the period, payInFull =
 // the optional further period. Picking it fills in the usual deal.
 const VIDEO_DEFAULTS = { amount: "10000", period: 6, payInFull: "5000" };
@@ -49,7 +49,7 @@ function useCopy() {
   return [copied, copy];
 }
 
-function DocPreview({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings }) {
+function DocPreview({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee }) {
   return (
     <div className="sp-root bg-[#f3f5f9] rounded-lg border border-gray-200 py-6 px-3">
       <style>{PROPOSAL_CSS}</style>
@@ -61,6 +61,7 @@ function DocPreview({ name, amount, period, payInFull, includesEmail, template, 
         includesEmail={includesEmail}
         template={template}
         guaranteeBookings={guaranteeBookings}
+        videographyFee={videographyFee}
         signBlock={<PlaceholderSignBlock name={name} />}
       />
     </div>
@@ -295,7 +296,7 @@ export default function ProposalsPanel() {
                     const template = e.target.value;
                     setForm((f) =>
                       template === "videography"
-                        ? { ...f, template, ...VIDEO_DEFAULTS }
+                        ? { ...f, template, ...VIDEO_DEFAULTS, videographyFee: "" }
                         : { ...f, template, amount: "", period: 3, payInFull: "" }
                     );
                   }}
@@ -344,6 +345,19 @@ export default function ProposalsPanel() {
                   autoComplete="off"
                 />
               </label>
+              {form.template !== "videography" && (
+                <label className="text-xs text-gray-500 font-medium space-y-1">
+                  <span>Add videography: monthly option fee, $</span>
+                  <input
+                    className={inputCls}
+                    value={form.videographyFee}
+                    onChange={(e) => setForm({ ...form, videographyFee: e.target.value })}
+                    placeholder="None (e.g. 1800)"
+                    inputMode="decimal"
+                    autoComplete="off"
+                  />
+                </label>
+              )}
               <label className="text-xs text-gray-500 font-medium space-y-1">
                 <span>Booking guarantee (bookings/month)</span>
                 <input
@@ -415,6 +429,7 @@ export default function ProposalsPanel() {
               includesEmail={form.includesEmail}
               template={form.template}
               guaranteeBookings={form.guaranteeBookings}
+              videographyFee={form.videographyFee}
             />
           </div>
         </div>
