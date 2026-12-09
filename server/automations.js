@@ -383,20 +383,25 @@ export async function advanceAutomationRun(run) {
         const runAt = computeWaitRunAt(step, run.context);
         // "Wait until before appointment" whose moment has already gone
         // (e.g. booked 2 hours out, "24 hours before" reminder): sending
-        // the reminder now would be wrong, so skip the step right after
-        // this wait and carry on with the rest of the chain — a later
-        // "10 minutes before" wait still schedules normally.
+        // the reminder now would be wrong, so skip every step of that
+        // reminder (all steps up to the next wait, e.g. its SMS and its
+        // email) and carry on — a later "10 minutes before" wait still
+        // schedules normally.
         if (step.mode === "before_appointment" && run.context.appointmentStartUTC && runAt.getTime() <= Date.now()) {
-          const note = `Step ${index + 2}: skipped – reminder time already passed`;
-          console.log(`[automations] "${automation.name}" run ${run.id}: ${note}`);
-          await updateAutomationRunProgress(run.id, { lastError: note });
-          await recordStep(run.id, {
-            step: index + 2,
-            type: actions[index + 1]?.type || null,
-            status: "skipped",
-            error: "Reminder time had already passed",
-          });
-          index += 2;
+          let next = index + 1;
+          while (next < actions.length && actions[next].type !== "wait") {
+            const note = `Step ${next + 1}: skipped – reminder time already passed`;
+            console.log(`[automations] "${automation.name}" run ${run.id}: ${note}`);
+            await updateAutomationRunProgress(run.id, { lastError: note });
+            await recordStep(run.id, {
+              step: next + 1,
+              type: actions[next]?.type || null,
+              status: "skipped",
+              error: "Reminder time had already passed",
+            });
+            next += 1;
+          }
+          index = next;
           continue;
         }
         await updateAutomationRunProgress(run.id, { nextStepIndex: index + 1, runAt, status: "pending" });
