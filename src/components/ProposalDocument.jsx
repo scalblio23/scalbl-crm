@@ -124,14 +124,19 @@ function Stars() {
 export const PROPOSAL_TEMPLATES = [
   { key: "standard", label: "Standard" },
   { key: "videography", label: "Videography" },
+  // Calling only (no ads/funnel): a monthly appointment-setting fee with a
+  // booked-appointments guarantee (guaranteeBookings, default 10).
+  { key: "appointment", label: "Appointment Setting" },
 ];
 
 export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, signBlock, docRef }) {
   // Optional booking guarantee: average qualified bookings per month.
   const guarantee = Number(guaranteeBookings) > 0 ? Number(guaranteeBookings) : 0;
+  const apptGuarantee = guarantee || 10;
   const fullName = String(name || "").trim();
   const first = fullName.split(/\s+/)[0] || "";
   const video = template === "videography";
+  const appt = template === "appointment";
   const amountText = money(amount) || (video ? "$10,000" : "$0");
   const periodLabel = periodText(period);
   const emailIncluded = !!includesEmail;
@@ -198,6 +203,36 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
 
       <div className="sp-band">Here's How Our Service Works</div>
 
+      {appt ? (
+        <div className="sp-grid3">
+          <div className="sp-col">
+            <div className="sp-cell blue">
+              <b>Weekly Performance Reporting</b>Track exactly how your ads and calls are performing.
+            </div>
+            <div className="sp-cell grey">
+              <b>Booking Guarantee</b>We guarantee an average of at least {apptGuarantee} booked appointments per month. If
+              we fall short, your management fee is refunded on a pro-rata basis.
+            </div>
+          </div>
+          <div className="sp-col">
+            <div className="sp-cell">
+              <b>Payment terms</b>
+              {amountText} per month management fee for appointment setting.
+            </div>
+          </div>
+          <div className="sp-col">
+            <div className="sp-cell blue">
+              <b>Warm Lead Calling</b>Our Australian team calls new leads and books them directly into your calendar.
+            </div>
+            <div className="sp-cell grey">
+              <b>Weekly Performance Reporting</b>Track exactly how your calls and bookings are performing.
+            </div>
+            <div className="sp-cell">
+              <b>CRM Access</b>We plug directly into your GoHighLevel or existing system and assist with the build out,
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="sp-grid3">
         <div className="sp-col">
           <div className="sp-cell blue">
@@ -268,8 +303,9 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
           )}
         </div>
       </div>
+      )}
 
-      {guarantee > 0 && (
+      {guarantee > 0 && !appt && (
         <>
           <div className="sp-band">Our Booking Guarantee</div>
           <div className="sp-guarantee">
@@ -389,7 +425,13 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
 
         <h3>Payment Authorization</h3>
         <p>
-          {video ? (
+          {appt ? (
+            <>
+              By engaging our Services, the Client agrees to recurring monthly payments of {amountText} for appointment
+              setting. Booked calls are guaranteed to average at least {apptGuarantee} per month. If the average falls below{" "}
+              {apptGuarantee} booked calls per month, the management fee is refunded proportionally.
+            </>
+          ) : video ? (
             <>
               By engaging our services, the Client agrees to a{" "}
               <strong>one-time payment of {amountText} covering {periodLabel} of service</strong>, including our full
@@ -421,7 +463,7 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
           )}
         </p>
 
-        {guarantee > 0 && (
+        {guarantee > 0 && !appt && (
           <>
             <h3 style={{ marginTop: 28 }}>Booking Guarantee</h3>
             <p>
@@ -449,7 +491,7 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
         <h3 style={{ marginTop: 28 }}>Refunds</h3>
         <p>
           All payments are non-refundable once services for that period have been rendered or campaigns have launched
-          {guarantee > 0 ? ", except as set out under Booking Guarantee." : "."}
+          {guarantee > 0 && !appt ? ", except as set out under Booking Guarantee." : "."}
         </p>
 
         <h3>
