@@ -297,6 +297,8 @@ export default function ProposalsPanel() {
                     setForm((f) =>
                       template === "videography"
                         ? { ...f, template, ...VIDEO_DEFAULTS, videographyFee: "" }
+                        : template === "appointment"
+                        ? { ...f, template, amount: "1250", period: 1, payInFull: "", videographyFee: "", guaranteeBookings: "10" }
                         : { ...f, template, amount: "", period: 3, payInFull: "" }
                     );
                   }}

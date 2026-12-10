@@ -4635,7 +4635,7 @@ export async function getProposals() {
   return rows.map((r) => proposalFromRow(r));
 }
 
-export const PROPOSAL_TEMPLATE_KEYS = ["standard", "videography"];
+export const PROPOSAL_TEMPLATE_KEYS = ["standard", "videography", "appointment"];
 const templateKey = (t) => (PROPOSAL_TEMPLATE_KEYS.includes(t) ? t : "standard");
 
 const guaranteeValue = (g) => (Number.isInteger(Number(g)) && Number(g) > 0 && Number(g) <= 1000 ? Number(g) : null);
