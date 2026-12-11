@@ -57,6 +57,9 @@ export const PROPOSAL_CSS = `
 .sp-band{background:var(--blue-band);color:#fff;text-align:center;font-weight:700;font-size:23px;padding:22px 12px;margin:0 0 20px}
 .sp-band.tight{margin-bottom:0}
 .sp-guarantee{margin:0 0 28px}
+.sp-offer{margin:0 10px 28px;padding:16px 20px;border:2px solid #f2c94c;background:#fff8e1;border-radius:8px}
+.sp-offer b{display:block;font-size:17px;margin-bottom:6px}
+.sp-offer p{margin:0;white-space:pre-line;font-size:15px;line-height:1.55}
 .sp-guarantee h3{font-size:17px;font-weight:700;margin:16px 10px 8px}
 .sp-guarantee li{margin-bottom:8px}
 .sp-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:0 0 28px}
@@ -127,9 +130,12 @@ export const PROPOSAL_TEMPLATES = [
   // Calling only (no ads/funnel): a monthly appointment-setting fee with a
   // booked-appointments guarantee (guaranteeBookings, default 10).
   { key: "appointment", label: "Appointment Setting" },
+  // Full service sold as upfront terms (e.g. 3/6/12 months), plus ad
+  // spend, with an optional special offer (tiers, offerNote).
+  { key: "tiers", label: "Pricing Tiers" },
 ];
 
-export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, signBlock, docRef }) {
+export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, signBlock, docRef }) {
   // Optional booking guarantee: average qualified bookings per month.
   const guarantee = Number(guaranteeBookings) > 0 ? Number(guaranteeBookings) : 0;
   const apptGuarantee = guarantee || 10;
@@ -137,6 +143,12 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
   const first = fullName.split(/\s+/)[0] || "";
   const video = template === "videography";
   const appt = template === "appointment";
+  const tiered = template === "tiers";
+  const tierList = (Array.isArray(tiers) ? tiers : [])
+    .map((t) => ({ months: Number(t?.months), price: money(t?.price) }))
+    .filter((t) => t.months > 0 && t.price)
+    .sort((a, b) => b.months - a.months);
+  const offer = String(offerNote || "").trim();
   const amountText = money(amount) || (video ? "$10,000" : "$0");
   const periodLabel = periodText(period);
   const emailIncluded = !!includesEmail;
@@ -254,7 +266,16 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
           </div>
           <div className="sp-cell">
             <b>Payment terms</b>
-            {video ? (
+            {tiered ? (
+              <>
+                Upfront, plus a separate advertising budget of <strong>$50–$100 per day</strong>:
+                {tierList.map((t) => (
+                  <span key={t.months} style={{ display: "block" }}>
+                    <strong>{periodText(t.months)}:</strong> {t.price} upfront
+                  </span>
+                ))}
+              </>
+            ) : video ? (
               <>
                 <strong>{amountText}</strong> covering <strong>{periodLabel} of our full service</strong>, including{" "}
                 {emailIncluded ? "email marketing and " : ""}quarterly videography sessions, plus a separate advertising
@@ -344,6 +365,13 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
         </>
       )}
 
+      {offer && (
+        <div className="sp-offer">
+          <b>Special Offer</b>
+          <p>{offer}</p>
+        </div>
+      )}
+
       <div className="sp-band tight">Client Testimonials</div>
 
       <div className="sp-who">Brian Kearney - Redwood Finance</div>
@@ -425,7 +453,21 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
 
         <h3>Payment Authorization</h3>
         <p>
-          {appt ? (
+          {tiered ? (
+            <>
+              By engaging our services, the Client agrees to a one-time upfront payment for the term chosen:{" "}
+              {tierList.map((t, i) => (
+                <React.Fragment key={t.months}>
+                  {i > 0 ? (i === tierList.length - 1 ? ", or " : ", ") : ""}
+                  <strong>
+                    {t.price} for {periodText(t.months)}
+                  </strong>
+                </React.Fragment>
+              ))}{" "}
+              of service, plus a separate advertising budget of <strong>$50–$100 per day</strong> paid by the Client.
+              {offer ? <> Special offer: {offer}</> : null}
+            </>
+          ) : appt ? (
             <>
               By engaging our Services, the Client agrees to recurring monthly payments of {amountText} for appointment
               setting. Booked calls are guaranteed to average at least {apptGuarantee} per month. If the average falls below{" "}

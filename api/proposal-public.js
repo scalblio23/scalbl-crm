@@ -21,6 +21,8 @@ function publicView(p) {
     template: p.template,
     guaranteeBookings: p.guaranteeBookings,
     videographyFee: p.videographyFee,
+    tiers: p.tiers,
+    offerNote: p.offerNote,
     status: p.status,
     signedDate: p.signedDate,
     signedAt: p.signedAt,

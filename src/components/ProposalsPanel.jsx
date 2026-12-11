@@ -23,7 +23,12 @@ const STATUS_STYLES = {
   finished: { label: "Finished", cls: "bg-green-50 text-green-700 border-green-200" },
 };
 
-const EMPTY_FORM = { name: "", company: "", amount: "", period: 3, payInFull: "", includesEmail: false, template: "standard", guaranteeBookings: "", videographyFee: "" };
+const EMPTY_FORM = { name: "", company: "", amount: "", period: 3, payInFull: "", includesEmail: false, template: "standard", guaranteeBookings: "", videographyFee: "", tiers: [], offerNote: "" };
+const TIER_DEFAULTS = [
+  { months: 12, price: "15000" },
+  { months: 6, price: "10000" },
+  { months: 3, price: "6000" },
+];
 // Videography: amount = the package price for the period, payInFull =
 // the optional further period. Picking it fills in the usual deal.
 const VIDEO_DEFAULTS = { amount: "10000", period: 6, payInFull: "5000" };
@@ -49,7 +54,7 @@ function useCopy() {
   return [copied, copy];
 }
 
-function DocPreview({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee }) {
+function DocPreview({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote }) {
   return (
     <div className="sp-root bg-[#f3f5f9] rounded-lg border border-gray-200 py-6 px-3">
       <style>{PROPOSAL_CSS}</style>
@@ -62,6 +67,8 @@ function DocPreview({ name, amount, period, payInFull, includesEmail, template, 
         template={template}
         guaranteeBookings={guaranteeBookings}
         videographyFee={videographyFee}
+        tiers={tiers}
+        offerNote={offerNote}
         signBlock={<PlaceholderSignBlock name={name} />}
       />
     </div>
@@ -297,6 +304,8 @@ export default function ProposalsPanel() {
                     setForm((f) =>
                       template === "videography"
                         ? { ...f, template, ...VIDEO_DEFAULTS, videographyFee: "" }
+                        : template === "tiers"
+                        ? { ...f, template, amount: "", payInFull: "", videographyFee: "", tiers: TIER_DEFAULTS, offerNote: f.offerNote || "" }
                         : template === "appointment"
                         ? { ...f, template, amount: "1250", period: 1, payInFull: "", videographyFee: "", guaranteeBookings: "10" }
                         : { ...f, template, amount: "", period: 3, payInFull: "" }
@@ -359,6 +368,64 @@ export default function ProposalsPanel() {
                     autoComplete="off"
                   />
                 </label>
+              )}
+              {form.template === "tiers" && (
+                <div className="sm:col-span-2 space-y-2">
+                  <span className="text-xs text-gray-500 font-medium">Upfront options (plus ad spend)</span>
+                  {form.tiers.map((t, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <select
+                        className={inputCls}
+                        value={t.months}
+                        onChange={(e) =>
+                          setForm({ ...form, tiers: form.tiers.map((x, j) => (j === i ? { ...x, months: Number(e.target.value) } : x)) })
+                        }
+                        aria-label="Months"
+                      >
+                        {[1, 2, 3, 4, 5, 6, 9, 12, 18, 24].map((n) => (
+                          <option key={n} value={n}>
+                            {periodText(n)}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        className={inputCls}
+                        value={t.price}
+                        onChange={(e) => setForm({ ...form, tiers: form.tiers.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)) })}
+                        placeholder="Price, $"
+                        inputMode="decimal"
+                        aria-label="Price"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setForm({ ...form, tiers: form.tiers.filter((_, j) => j !== i) })}
+                        className="text-gray-400 hover:text-red-600 p-1"
+                        aria-label="Remove option"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                  {form.tiers.length < 6 && (
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, tiers: [...form.tiers, { months: 3, price: "" }] })}
+                      className="text-xs text-gray-500 hover:text-gray-800 font-medium"
+                    >
+                      + Add option
+                    </button>
+                  )}
+                  <label className="text-xs text-gray-500 font-medium space-y-1 block">
+                    <span>Special offer (optional)</span>
+                    <textarea
+                      className={inputCls}
+                      rows={3}
+                      value={form.offerNote}
+                      onChange={(e) => setForm({ ...form, offerNote: e.target.value })}
+                      placeholder="e.g. A free month is included for any contract started in December."
+                    />
+                  </label>
+                </div>
               )}
               <label className="text-xs text-gray-500 font-medium space-y-1">
                 <span>Booking guarantee (bookings/month)</span>
@@ -432,6 +499,8 @@ export default function ProposalsPanel() {
               template={form.template}
               guaranteeBookings={form.guaranteeBookings}
               videographyFee={form.videographyFee}
+              tiers={form.tiers}
+              offerNote={form.offerNote}
             />
           </div>
         </div>
