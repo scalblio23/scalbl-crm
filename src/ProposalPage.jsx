@@ -464,6 +464,8 @@ export default function ProposalPage({ token }) {
           template={proposal.template}
           guaranteeBookings={proposal.guaranteeBookings}
           videographyFee={proposal.videographyFee}
+          tiers={proposal.tiers}
+          offerNote={proposal.offerNote}
           signBlock={signBlock}
         />
       </main>
