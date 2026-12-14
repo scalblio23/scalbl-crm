@@ -898,6 +898,9 @@ export async function ensureSchema() {
     // The call's SIP recording (manual dials and inbound calls), so the
     // Log tab can play it — including calls to numbers with no contact.
     await query(`ALTER TABLE call_log ADD COLUMN IF NOT EXISTS recording_sid TEXT`);
+    // Booked / Not Interested leads someone put into a Powerlist on
+    // purpose: these stay in the list and get dialled (see SimpleCRM).
+    await query(`ALTER TABLE dial_lists ADD COLUMN IF NOT EXISTS keep_closed_ids JSONB NOT NULL DEFAULT '[]'`);
     // Proposal template: 'standard' or 'videography' (see ProposalDocument).
     await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS template TEXT NOT NULL DEFAULT 'standard'`);
     // Optional booking guarantee: average qualified bookings per month (null = none).
@@ -2481,17 +2484,25 @@ export async function deleteConversations(ids) {
   await query("DELETE FROM conversations WHERE id = ANY($1::int[])", [ids]);
 }
 
+function dialListFromRow(r) {
+  return { id: r.id, name: r.name, leadIds: r.lead_ids || [], keepClosedIds: r.keep_closed_ids || [] };
+}
+const cleanIds = (ids) => (Array.isArray(ids) ? Array.from(new Set(ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))) : []);
+
 export async function getDialLists() {
   const rows = await query("SELECT * FROM dial_lists ORDER BY created_at");
-  return rows.map((r) => ({ id: r.id, name: r.name, leadIds: r.lead_ids || [] }));
+  return rows.map(dialListFromRow);
 }
 
-export async function createDialList(name, leadIds) {
-  const rows = await query("INSERT INTO dial_lists (name, lead_ids) VALUES ($1,$2) RETURNING *", [
+// keepClosedIds: leads that were already Booked / Not Interested when
+// they were put in the list — dialled anyway.
+export async function createDialList(name, leadIds, keepClosedIds = []) {
+  const rows = await query("INSERT INTO dial_lists (name, lead_ids, keep_closed_ids) VALUES ($1,$2,$3) RETURNING *", [
     name,
     JSON.stringify(leadIds),
+    JSON.stringify(cleanIds(keepClosedIds)),
   ]);
-  return { id: rows[0].id, name: rows[0].name, leadIds: rows[0].lead_ids || [] };
+  return dialListFromRow(rows[0]);
 }
 
 export async function deleteDialList(id) {
@@ -2501,15 +2512,17 @@ export async function deleteDialList(id) {
 // Merges leadIds into an existing dial list (deduped) — used by
 // "Add to Powerlist" on the Contacts page, as opposed to
 // createDialList which always makes a new one.
-export async function addLeadsToDialList(id, leadIds) {
-  const rows = await query("SELECT lead_ids FROM dial_lists WHERE id = $1", [id]);
+export async function addLeadsToDialList(id, leadIds, keepClosedIds = []) {
+  const rows = await query("SELECT lead_ids, keep_closed_ids FROM dial_lists WHERE id = $1", [id]);
   if (!rows[0]) return null;
   const merged = Array.from(new Set([...(rows[0].lead_ids || []), ...leadIds]));
-  const updated = await query("UPDATE dial_lists SET lead_ids = $2 WHERE id = $1 RETURNING *", [
+  const keep = cleanIds([...(rows[0].keep_closed_ids || []), ...cleanIds(keepClosedIds)]);
+  const updated = await query("UPDATE dial_lists SET lead_ids = $2, keep_closed_ids = $3 WHERE id = $1 RETURNING *", [
     id,
     JSON.stringify(merged),
+    JSON.stringify(keep),
   ]);
-  return { id: updated[0].id, name: updated[0].name, leadIds: updated[0].lead_ids || [] };
+  return dialListFromRow(updated[0]);
 }
 
 // Removes a lead from every Powerlist it's currently in — called once
