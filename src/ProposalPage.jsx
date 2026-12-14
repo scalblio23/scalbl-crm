@@ -466,6 +466,7 @@ export default function ProposalPage({ token }) {
           videographyFee={proposal.videographyFee}
           tiers={proposal.tiers}
           offerNote={proposal.offerNote}
+          gstIncluded={proposal.gstIncluded}
           signBlock={signBlock}
         />
       </main>

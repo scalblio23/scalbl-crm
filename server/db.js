@@ -907,6 +907,8 @@ export async function ensureSchema() {
     // "Pricing Tiers" template: [{ months, price }] and a special-offer note.
     await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS tiers JSONB`);
     await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS offer_note TEXT`);
+    // Prices on the proposal include GST ("…, including GST").
+    await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS gst_included BOOLEAN NOT NULL DEFAULT false`);
     // One confirmed booking per calendar per start time — except a
     // staff override that deliberately shares a slot (allow_overlap).
     // Replaces the older calendar_bookings_no_double_book index, which
@@ -4620,6 +4622,7 @@ function proposalFromRow(r, { withSignature = false } = {}) {
     videographyFee: r.videography_fee || "",
     tiers: Array.isArray(r.tiers) ? r.tiers : [],
     offerNote: r.offer_note || "",
+    gstIncluded: !!r.gst_included,
     status: r.status,
     signedDate: r.signed_date || "",
     signedAt: r.signed_at,
@@ -4632,7 +4635,7 @@ function proposalFromRow(r, { withSignature = false } = {}) {
 
 export async function getProposals() {
   const rows = await query(
-    `SELECT p.id, p.token, p.client_name, p.company, p.amount, p.period, p.pay_in_full, p.includes_email, p.template, p.guarantee_bookings, p.videography_fee, p.tiers, p.offer_note,
+    `SELECT p.id, p.token, p.client_name, p.company, p.amount, p.period, p.pay_in_full, p.includes_email, p.template, p.guarantee_bookings, p.videography_fee, p.tiers, p.offer_note, p.gst_included,
             p.status, p.signed_date, p.signed_at, p.created_at, u.name AS created_by_name
        FROM proposals p LEFT JOIN users u ON u.id = p.created_by
       ORDER BY p.created_at DESC`
@@ -4658,10 +4661,10 @@ export function cleanProposalTiers(raw) {
 }
 const offerValue = (v) => String(v ?? "").replace(/[<>]/g, "").trim().slice(0, 1000) || null;
 
-export async function createProposal({ name, company, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, createdBy }) {
+export async function createProposal({ name, company, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, createdBy }) {
   const rows = await query(
-    `INSERT INTO proposals (token, client_name, company, amount, period, pay_in_full, includes_email, created_by, template, guarantee_bookings, videography_fee, tiers, offer_note)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13) RETURNING *`,
+    `INSERT INTO proposals (token, client_name, company, amount, period, pay_in_full, includes_email, created_by, template, guarantee_bookings, videography_fee, tiers, offer_note, gst_included)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14) RETURNING *`,
     [
       crypto.randomBytes(18).toString("base64url"),
       name,
@@ -4676,6 +4679,7 @@ export async function createProposal({ name, company, amount, period, payInFull,
       feeValue(videographyFee),
       cleanProposalTiers(tiers) ? JSON.stringify(cleanProposalTiers(tiers)) : null,
       offerValue(offerNote),
+      !!gstIncluded,
     ]
   );
   return proposalFromRow(rows[0]);
@@ -4683,7 +4687,7 @@ export async function createProposal({ name, company, amount, period, payInFull,
 
 // Pricing on a proposal that hasn't been signed yet. A signed proposal
 // stays as the lead agreed to it.
-export async function updateProposal(id, { amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote }) {
+export async function updateProposal(id, { amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded }) {
   const rows = await query(
     `UPDATE proposals
         SET amount = $2, period = $3, pay_in_full = $4, includes_email = $5,
@@ -4692,6 +4696,7 @@ export async function updateProposal(id, { amount, period, payInFull, includesEm
             videography_fee = CASE WHEN $9 THEN $10 ELSE videography_fee END,
             tiers = CASE WHEN $11 THEN $12::jsonb ELSE tiers END,
             offer_note = CASE WHEN $13 THEN $14 ELSE offer_note END,
+            gst_included = COALESCE($15, gst_included),
             updated_at = now()
       WHERE id = $1 AND status = 'pending'
       RETURNING *`,
@@ -4701,6 +4706,7 @@ export async function updateProposal(id, { amount, period, payInFull, includesEm
       videographyFee !== undefined, feeValue(videographyFee),
       tiers !== undefined, cleanProposalTiers(tiers) ? JSON.stringify(cleanProposalTiers(tiers)) : null,
       offerNote !== undefined, offerValue(offerNote),
+      typeof gstIncluded === "boolean" ? gstIncluded : null,
     ]
   );
   return rows[0] ? proposalFromRow(rows[0]) : null;
