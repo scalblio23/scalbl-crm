@@ -4864,11 +4864,22 @@ export default function SimpleCRM() {
   const [newPowerlistName, setNewPowerlistName] = useState("");
   const [addingToPowerlist, setAddingToPowerlist] = useState(false);
 
+  // Booked / Not Interested leads among a selection — put into a
+  // Powerlist on purpose, so they're kept and dialled.
+  const closedAmong = (ids) => {
+    const byId = new Map(contacts.map((c) => [c.id, c]));
+    return ids.filter((id) => isClosedLeadStatus(byId.get(id)?.status));
+  };
+
   const handleAddSelectedToExistingPowerlist = async (listId) => {
     if (!selectedContactIds.length) return;
     setAddingToPowerlist(true);
     try {
-      const updated = await api.patch("/api/dial-lists", { id: listId, leadIds: selectedContactIds });
+      const updated = await api.patch("/api/dial-lists", {
+        id: listId,
+        leadIds: selectedContactIds,
+        keepClosedIds: closedAmong(selectedContactIds),
+      });
       setDialLists((lists) => lists.map((l) => (l.id === listId ? updated : l)));
       setShowAddToPowerlist(false);
       setSelectedContactIds([]);
@@ -4887,6 +4898,7 @@ export default function SimpleCRM() {
       const created = await api.post("/api/dial-lists", {
         name: newPowerlistName.trim(),
         leadIds: selectedContactIds,
+        keepClosedIds: closedAmong(selectedContactIds),
       });
       setDialLists((lists) => [...lists, created]);
       setNewPowerlistName("");
@@ -5150,6 +5162,9 @@ export default function SimpleCRM() {
   // Bumped by stopSession, so a dial that was waiting on its pre-dial
   // status check (dialNextInQueue) knows not to ring after a Stop.
   const sessionGenerationRef = useRef(0);
+  // Booked / Not Interested leads the running session may still dial
+  // (put into its list on purpose) — skipped by the pre-call re-check.
+  const sessionKeepClosedRef = useRef(new Set());
   useEffect(() => {
     sessionRef.current = session;
   }, [session]);
@@ -5170,11 +5185,15 @@ export default function SimpleCRM() {
   // Booked / Not Interested from anywhere else (the Contacts table,
   // the board, another rep's wrap-up), so a stale Powerlist can never
   // re-dial a lead that's already closed.
-  const remainingInList = (leadIds) =>
-    leadIds.filter((id) => {
+  // `keepClosedIds`: Booked / Not Interested leads put in this list on
+  // purpose — kept and dialled.
+  const remainingInList = (leadIds, keepClosedIds = []) => {
+    const keep = new Set(keepClosedIds);
+    return leadIds.filter((id) => {
       const lead = dialQueueById.get(id);
-      return Boolean(lead) && !isClosedLeadStatus(lead.status);
+      return Boolean(lead) && (!isClosedLeadStatus(lead.status) || keep.has(id));
     });
+  };
 
   const saveSelectedAsList = async () => {
     if (!newListName.trim() || selectedLeadIds.length === 0) return;
@@ -5183,7 +5202,7 @@ export default function SimpleCRM() {
     setSelectedLeadIds([]);
     setNewListName("");
     try {
-      const created = await api.post("/api/dial-lists", { name, leadIds });
+      const created = await api.post("/api/dial-lists", { name, leadIds, keepClosedIds: closedAmong(leadIds) });
       setDialLists((ls) => [...ls, created]);
     } catch (err) {
       setDbError(err.message || "Could not save the list.");
@@ -5200,11 +5219,12 @@ export default function SimpleCRM() {
   // immediately. `lines` — 1 for a normal single-line session,
   // Multi Line's chosen line count otherwise — is stuck onto the
   // session itself so it stays fixed for its whole duration.
-  const startSession = (listName, leadIds, lines = 1) => {
-    const queue = remainingInList(leadIds);
+  const startSession = (listName, leadIds, lines = 1, keepClosedIds = []) => {
+    const queue = remainingInList(leadIds, keepClosedIds);
     if (!queue.length) return;
     setWrapUp(null);
     setSessionPaused(false);
+    sessionKeepClosedRef.current = new Set(keepClosedIds);
     setSession({ listName, queue, lines });
     dialNextInQueue(queue, lines);
   };
@@ -5894,6 +5914,7 @@ export default function SimpleCRM() {
   // Interested) since this screen loaded comes off the queue instead
   // of being called — and booked — a second time.
   const dialNextInQueue = async (leadIds, lines = 1) => {
+    const keepClosed = sessionKeepClosedRef.current;
     if (!leadIds.length) return;
     const generation = sessionGenerationRef.current;
     const checked = leadIds.slice(0, Math.max(lines, 1) * 3);
@@ -5901,7 +5922,7 @@ export default function SimpleCRM() {
     if (generation !== sessionGenerationRef.current) return; // session stopped meanwhile
     let queue = leadIds;
     if (fresh) {
-      const closedIds = new Set(checked.filter((id) => isClosedLeadStatus(fresh.get(id)?.status)));
+      const closedIds = new Set(checked.filter((id) => !keepClosed.has(id) && isClosedLeadStatus(fresh.get(id)?.status)));
       if (closedIds.size) {
         queue = queue.filter((id) => !closedIds.has(id));
         if (!queue.length) {
@@ -7483,7 +7504,10 @@ export default function SimpleCRM() {
               <div className="flex flex-wrap gap-3">
                 {(() => {
                   const allLeadsIds = filteredDialQueue.map((l) => l.id);
-                  const allLeadsRemaining = remainingInList(allLeadsIds);
+                  // Booked leads only show here when the status filter was
+                  // changed to show them — then they're meant to be called.
+                  const allLeadsKeep = allLeadsIds.filter((id) => isClosedLeadStatus(dialQueueById.get(id)?.status));
+                  const allLeadsRemaining = remainingInList(allLeadsIds, allLeadsKeep);
                   return (
                     <div className="border border-gray-200 rounded-xl px-4 py-3 flex items-center gap-4 min-w-[220px]">
                       <div className="flex-1">
@@ -7494,7 +7518,7 @@ export default function SimpleCRM() {
                       </div>
                       <button
                         disabled={!!session || !allLeadsRemaining.length}
-                        onClick={() => startSession("All leads", allLeadsIds)}
+                        onClick={() => startSession("All leads", allLeadsIds, 1, allLeadsKeep)}
                         className="flex items-center gap-1.5 bg-gray-900 text-white text-xs px-3 py-2 rounded-lg font-semibold disabled:opacity-30 disabled:cursor-not-allowed"
                       >
                         <PhoneCall size={13} /> Start Power Dialler
@@ -7503,7 +7527,7 @@ export default function SimpleCRM() {
                   );
                 })()}
                 {dialLists.map((list) => {
-                  const remaining = remainingInList(list.leadIds);
+                  const remaining = remainingInList(list.leadIds, list.keepClosedIds);
                   return (
                     <div
                       key={list.id}
@@ -7511,11 +7535,18 @@ export default function SimpleCRM() {
                     >
                       <div className="flex-1">
                         <div className="text-sm font-semibold">{list.name}</div>
-                        <div className="text-xs text-gray-400">{remaining.length} to call</div>
+                        <div className="text-xs text-gray-400">
+                          {remaining.length} to call
+                          {(() => {
+                            const keep = new Set(list.keepClosedIds || []);
+                            const n = remaining.filter((id) => keep.has(id)).length;
+                            return n ? ` (incl. ${n} booked/closed)` : "";
+                          })()}
+                        </div>
                       </div>
                       <button
                         disabled={!!session || !remaining.length}
-                        onClick={() => startSession(list.name, list.leadIds)}
+                        onClick={() => startSession(list.name, list.leadIds, 1, list.keepClosedIds)}
                         className="flex items-center gap-1.5 bg-gray-900 text-white text-xs px-3 py-2 rounded-lg font-semibold disabled:opacity-30 disabled:cursor-not-allowed"
                       >
                         <PhoneCall size={13} /> Start Power Dialler
@@ -8262,7 +8293,10 @@ export default function SimpleCRM() {
               <div className="flex flex-wrap gap-3">
                 {(() => {
                   const allLeadsIds = filteredDialQueue.map((l) => l.id);
-                  const allLeadsRemaining = remainingInList(allLeadsIds);
+                  // Booked leads only show here when the status filter was
+                  // changed to show them — then they're meant to be called.
+                  const allLeadsKeep = allLeadsIds.filter((id) => isClosedLeadStatus(dialQueueById.get(id)?.status));
+                  const allLeadsRemaining = remainingInList(allLeadsIds, allLeadsKeep);
                   return (
                     <div className="border border-gray-200 rounded-xl px-4 py-3 flex items-center gap-4 min-w-[220px]">
                       <div className="flex-1">
@@ -8273,7 +8307,7 @@ export default function SimpleCRM() {
                       </div>
                       <button
                         disabled={!!session || !allLeadsRemaining.length}
-                        onClick={() => startSession("All leads", allLeadsIds, multiLines)}
+                        onClick={() => startSession("All leads", allLeadsIds, multiLines, allLeadsKeep)}
                         className="flex items-center gap-1.5 bg-gray-900 text-white text-xs px-3 py-2 rounded-lg font-semibold disabled:opacity-30 disabled:cursor-not-allowed"
                       >
                         <PhoneCall size={13} /> Start Multi-Line Dialler
@@ -8282,7 +8316,7 @@ export default function SimpleCRM() {
                   );
                 })()}
                 {dialLists.map((list) => {
-                  const remaining = remainingInList(list.leadIds);
+                  const remaining = remainingInList(list.leadIds, list.keepClosedIds);
                   return (
                     <div
                       key={list.id}
@@ -8290,11 +8324,18 @@ export default function SimpleCRM() {
                     >
                       <div className="flex-1">
                         <div className="text-sm font-semibold">{list.name}</div>
-                        <div className="text-xs text-gray-400">{remaining.length} to call</div>
+                        <div className="text-xs text-gray-400">
+                          {remaining.length} to call
+                          {(() => {
+                            const keep = new Set(list.keepClosedIds || []);
+                            const n = remaining.filter((id) => keep.has(id)).length;
+                            return n ? ` (incl. ${n} booked/closed)` : "";
+                          })()}
+                        </div>
                       </div>
                       <button
                         disabled={!!session || !remaining.length}
-                        onClick={() => startSession(list.name, list.leadIds, multiLines)}
+                        onClick={() => startSession(list.name, list.leadIds, multiLines, list.keepClosedIds)}
                         className="flex items-center gap-1.5 bg-gray-900 text-white text-xs px-3 py-2 rounded-lg font-semibold disabled:opacity-30 disabled:cursor-not-allowed"
                       >
                         <PhoneCall size={13} /> Start Multi-Line Dialler
