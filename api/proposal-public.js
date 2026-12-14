@@ -23,6 +23,7 @@ function publicView(p) {
     videographyFee: p.videographyFee,
     tiers: p.tiers,
     offerNote: p.offerNote,
+    gstIncluded: p.gstIncluded,
     status: p.status,
     signedDate: p.signedDate,
     signedAt: p.signedAt,

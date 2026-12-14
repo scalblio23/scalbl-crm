@@ -135,7 +135,7 @@ export const PROPOSAL_TEMPLATES = [
   { key: "tiers", label: "Pricing Tiers" },
 ];
 
-export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, signBlock, docRef }) {
+export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, signBlock, docRef }) {
   // Optional booking guarantee: average qualified bookings per month.
   const guarantee = Number(guaranteeBookings) > 0 ? Number(guaranteeBookings) : 0;
   const apptGuarantee = guarantee || 10;
@@ -153,6 +153,9 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
   const periodLabel = periodText(period);
   const emailIncluded = !!includesEmail;
   const payInFullText = money(payInFull) || (video ? "$5,000" : "$6,000");
+  // "0" as the pay-in-full amount = a monthly-only proposal (no upfront option).
+  const monthlyOnly = !video && String(payInFull ?? "").trim() === "0";
+  const gst = gstIncluded ? ", including GST" : "";
   // Standard template with videography added: the monthly option pays
   // this fee on top for videography; the pay-in-full option includes it.
   const videoFeeText = video ? "" : money(videographyFee);
@@ -284,18 +287,31 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
               </>
             ) : emailIncluded ? (
               <>
-                {amountText}/month management fee, which includes email marketing,{plusVideo}
+                {amountText}/month management fee{gst}, which includes email marketing,{plusVideo}
                 {videoFeeText ? "," : ""} plus a separate advertising
-                budget of <strong>$50–$100 per day</strong> or <strong>{payInFullText} pay in full</strong> covering{" "}
-                <strong>{periodLabel} of management services</strong>
-                {inclVideo}
+                budget of <strong>$50–$100 per day</strong>
+                {monthlyOnly ? (
+                  "."
+                ) : (
+                  <>
+                    {" "}or <strong>{payInFullText} pay in full</strong> covering <strong>{periodLabel} of management services</strong>
+                    {inclVideo}
+                  </>
+                )}
               </>
             ) : (
               <>
-                {amountText}/month management fee{plusVideo}, plus a separate advertising budget of{" "}
-                <strong>$50–$100 per day</strong> or <strong>{payInFullText} initial payment</strong> covering{" "}
-                <strong>{periodLabel} of management services</strong>
-                {inclVideo}
+                {amountText}/month management fee{gst}{plusVideo}, plus a separate advertising budget of{" "}
+                <strong>$50–$100 per day</strong>
+                {monthlyOnly ? (
+                  "."
+                ) : (
+                  <>
+                    {" "}or <strong>{payInFullText} initial payment</strong> covering{" "}
+                    <strong>{periodLabel} of management services</strong>
+                    {inclVideo}
+                  </>
+                )}
               </>
             )}
           </div>
@@ -483,24 +499,43 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
             </>
           ) : emailIncluded ? (
             <>
-              By engaging our services, the Client agrees to either a{" "}
-              <strong>monthly management fee of {amountText}, which includes email marketing</strong>
-              {plusVideo}, plus a separate advertising budget of <strong>$50–$100 per day</strong>, or a{" "}
-              <strong>
-                one-time pay in full of {payInFullText} covering {periodLabel} of service{inclVideo}
-              </strong>
-              . Advertising
-              spend is separate from the {payInFullText} package and is paid by the Client.
+              {monthlyOnly ? (
+                <>
+                  By engaging our services, the Client agrees to a{" "}
+                  <strong>monthly management fee of {amountText}{gst}, which includes email marketing</strong>
+                  {plusVideo}, plus a separate advertising budget of <strong>$50–$100 per day</strong> paid by the Client.
+                </>
+              ) : (
+                <>
+                  By engaging our services, the Client agrees to either a{" "}
+                  <strong>monthly management fee of {amountText}{gst}, which includes email marketing</strong>
+                  {plusVideo}, plus a separate advertising budget of <strong>$50–$100 per day</strong>, or a{" "}
+                  <strong>
+                    one-time pay in full of {payInFullText} covering {periodLabel} of service{inclVideo}
+                  </strong>
+                  . Advertising spend is separate from the {payInFullText} package and is paid by the Client.
+                </>
+              )}
             </>
           ) : (
             <>
-              By engaging our services, the Client agrees to either a{" "}
-              <strong>monthly management fee of {amountText}</strong>
-              {plusVideo}, plus a separate advertising budget of <strong>$50–$100 per day</strong>, or a{" "}
-              <strong>
-                one-time payment of {payInFullText} covering {periodLabel} of service{inclVideo}
-              </strong>
-              . Advertising spend is separate from the {payInFullText} package and is paid by the Client.
+              {monthlyOnly ? (
+                <>
+                  By engaging our services, the Client agrees to a{" "}
+                  <strong>monthly management fee of {amountText}{gst}</strong>
+                  {plusVideo}, plus a separate advertising budget of <strong>$50–$100 per day</strong> paid by the Client.
+                </>
+              ) : (
+                <>
+                  By engaging our services, the Client agrees to either a{" "}
+                  <strong>monthly management fee of {amountText}{gst}</strong>
+                  {plusVideo}, plus a separate advertising budget of <strong>$50–$100 per day</strong>, or a{" "}
+                  <strong>
+                    one-time payment of {payInFullText} covering {periodLabel} of service{inclVideo}
+                  </strong>
+                  . Advertising spend is separate from the {payInFullText} package and is paid by the Client.
+                </>
+              )}
             </>
           )}
         </p>
