@@ -7,9 +7,17 @@ import jwt from "jsonwebtoken";
 import { ensureSchema, getCalendarById } from "../server/db.js";
 import { requireAuth, forbidNonCalendarRole, canAccessCalendar } from "../server/auth.js";
 import { requestBaseUrl } from "../server/googleCalendar.js";
-import { buildOutlookAuthUrl, missingOutlookEnv } from "../server/outlookCalendar.js";
+import { buildOutlookAuthUrl, buildOutlookAdminConsentUrl, missingOutlookEnv } from "../server/outlookCalendar.js";
 
 export default async function handler(req, res) {
+  // ?adminConsent=1 — the approval link a client's IT admin opens when
+  // their Microsoft 365 only lets admins approve apps. Public (the admin
+  // has no CRM login): it only forwards to Microsoft's own approval page.
+  if (req.query?.adminConsent) {
+    if (missingOutlookEnv().length) return res.status(503).json({ error: "Outlook sign-in isn't set up on this CRM" });
+    res.writeHead(302, { Location: buildOutlookAdminConsentUrl({ baseUrl: requestBaseUrl(req) }) });
+    return res.end();
+  }
   const user = await requireAuth(req, res);
   if (!user) return;
   if (forbidNonCalendarRole(user, res)) return;

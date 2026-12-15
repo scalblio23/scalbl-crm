@@ -39,6 +39,17 @@ export function buildOutlookAuthUrl({ baseUrl, state }, env = process.env) {
   return `${MS_AUTHORITY}/authorize?${params.toString()}`;
 }
 
+// Microsoft's "approve this app for everyone in the organisation" page,
+// for an IT admin. Microsoft sends them back to the callback with
+// ?admin_consent=True (see api/calendar-outlook-callback.js).
+export function buildOutlookAdminConsentUrl({ baseUrl }, env = process.env) {
+  const params = new URLSearchParams({
+    client_id: env.MICROSOFT_CLIENT_ID,
+    redirect_uri: outlookRedirectUri(baseUrl),
+  });
+  return `https://login.microsoftonline.com/common/adminconsent?${params.toString()}`;
+}
+
 async function msFetch(url, options) {
   const res = await fetch(url, options);
   if (res.status === 204) return {};
