@@ -55,7 +55,9 @@ async function msFetch(url, options) {
   if (res.status === 204) return {};
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (body?.error === "invalid_grant") {
+    // Only a refresh token going stale means "reconnect"; a rejected
+    // sign-in code during Connect keeps Microsoft's own reason.
+    if (body?.error === "invalid_grant" && options?.isRefresh) {
       throw new Error("Outlook access has expired or was revoked — disconnect and reconnect Outlook on this calendar.");
     }
     const message = body?.error_description || body?.error?.message || body?.error || res.statusText;
@@ -66,6 +68,7 @@ async function msFetch(url, options) {
 
 async function tokenRequest(params, env = process.env) {
   const body = await msFetch(`${MS_AUTHORITY}/token`, {
+    isRefresh: params.grant_type === "refresh_token",
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
