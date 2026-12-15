@@ -302,6 +302,9 @@ const initialConversations = [];
 // how leads marked Booked kept getting re-called.)
 const LEAD_STATUSES = ["New Lead", "No Answer", "Booked", "No Show", "Not Interested"];
 // Statuses that take a lead out of the dial queue for good.
+// The approval link for a client's IT admin when their Microsoft 365
+// only lets admins approve apps (api/calendar-outlook-connect.js).
+const OUTLOOK_ADMIN_CONSENT_URL = `${typeof window !== "undefined" ? window.location.origin : ""}/api/calendar-outlook-connect?adminConsent=1`;
 const CLOSED_LEAD_STATUSES = ["Booked", "Not Interested"];
 // Tags whose Booked / Not Interested leads can still be dialled when put
 // into a Powerlist on purpose (server/db.js KEEP_CLOSED_TAGS mirrors
@@ -1578,6 +1581,13 @@ export default function SimpleCRM() {
     if (!provider) return;
     const providerName = provider === "google" ? "Google" : "Outlook";
     const reason = params.get("reason");
+    // Microsoft's own reason, when the Outlook callback passed one on.
+    const detail = (params.get("detail") || "").slice(0, 300);
+    // Work/school accounts whose organisation only lets an IT admin
+    // approve apps (AADSTS65001 / 90094 / 90095 …).
+    const needsAdmin =
+      provider === "outlook" &&
+      (/AADSTS(65001|90094|90095|90008)/.test(detail) || /admin (approval|consent)|administrator/i.test(detail));
     if (params.get(provider) === "connected") {
       setCalendarConnectNotice({ ok: true, text: `${providerName} account connected.` });
     } else if (reason === "missing_events_permission") {
@@ -1585,8 +1595,18 @@ export default function SimpleCRM() {
         ok: false,
         text: `${providerName} wasn't connected: the permission to view and edit calendar events was not granted. Click Connect again and tick every permission box on the consent screen.`,
       });
+    } else if (needsAdmin) {
+      setCalendarConnectNotice({
+        ok: false,
+        text: "Outlook wasn't connected: this Microsoft 365 organisation only lets its IT admin approve new apps. Ask your IT admin to open the approval link below, sign in and click Accept, then click Connect with Outlook again.",
+        adminConsentUrl: OUTLOOK_ADMIN_CONSENT_URL,
+        detail,
+      });
     } else if (reason === "access_denied") {
-      setCalendarConnectNotice({ ok: false, text: `${providerName} connection was cancelled.` });
+      setCalendarConnectNotice({
+        ok: false,
+        text: `${providerName} connection was cancelled.${detail ? ` Microsoft said: ${detail}` : ""}`,
+      });
     } else if (reason === "not_configured") {
       setCalendarConnectNotice({
         ok: false,
@@ -1595,7 +1615,9 @@ export default function SimpleCRM() {
     } else {
       setCalendarConnectNotice({
         ok: false,
-        text: `${providerName} couldn't be connected${reason ? ` (${reason})` : ""}. Try again.`,
+        text: `${providerName} couldn't be connected${reason ? ` (${reason})` : ""}. Try again.${
+          detail ? ` Microsoft said: ${detail}` : ""
+        }`,
       });
     }
     setPage("calendars");
@@ -10625,7 +10647,20 @@ export default function SimpleCRM() {
                             ) : (
                               <AlertTriangle size={15} className="mt-0.5 shrink-0" />
                             )}
-                            <span className="flex-1">{calendarConnectNotice.text}</span>
+                            <span className="flex-1">
+                              {calendarConnectNotice.text}
+                              {calendarConnectNotice.adminConsentUrl && (
+                                <span className="block mt-2 break-all">
+                                  Approval link for the IT admin:{" "}
+                                  <a href={calendarConnectNotice.adminConsentUrl} target="_blank" rel="noreferrer" className="underline font-medium">
+                                    {calendarConnectNotice.adminConsentUrl}
+                                  </a>
+                                </span>
+                              )}
+                              {calendarConnectNotice.adminConsentUrl && calendarConnectNotice.detail && (
+                                <span className="block mt-1 text-xs opacity-80">Microsoft said: {calendarConnectNotice.detail}</span>
+                              )}
+                            </span>
                             <button onClick={() => setCalendarConnectNotice(null)} className="opacity-60 hover:opacity-100">
                               <X size={14} />
                             </button>

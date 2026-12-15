@@ -212,6 +212,9 @@ const PUBLIC_PATHS = new Set([
 
 app.use(async (req, res, next) => {
   if (PUBLIC_PATHS.has(req.path)) return next();
+  // The Outlook admin-approval link is opened by a client's IT admin,
+  // who has no CRM login (see api/calendar-outlook-connect.js).
+  if (req.path === "/api/calendar-outlook-connect" && req.query?.adminConsent) return next();
   const user = await requireAuth(req, res);
   if (!user) return; // requireAuth already sent the 401
   req.user = user;
