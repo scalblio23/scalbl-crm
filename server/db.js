@@ -2487,6 +2487,15 @@ export async function deleteConversations(ids) {
 function dialListFromRow(r) {
   return { id: r.id, name: r.name, leadIds: r.lead_ids || [], keepClosedIds: r.keep_closed_ids || [] };
 }
+// Only these tags' closed leads may be kept in a Powerlist (mirrors
+// KEEP_CLOSED_TAGS in src/SimpleCRM.jsx); anything else is dropped.
+const KEEP_CLOSED_TAGS = ["83 - Edara Systems"];
+async function onlyKeepableTags(ids) {
+  if (!ids.length) return ids;
+  const rows = await query("SELECT id FROM contacts WHERE id = ANY($1::int[]) AND tag = ANY($2::text[])", [ids, KEEP_CLOSED_TAGS]);
+  const ok = new Set(rows.map((r) => r.id));
+  return ids.filter((id) => ok.has(id));
+}
 const cleanIds = (ids) => (Array.isArray(ids) ? Array.from(new Set(ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))) : []);
 
 export async function getDialLists() {
@@ -2500,7 +2509,7 @@ export async function createDialList(name, leadIds, keepClosedIds = []) {
   const rows = await query("INSERT INTO dial_lists (name, lead_ids, keep_closed_ids) VALUES ($1,$2,$3) RETURNING *", [
     name,
     JSON.stringify(leadIds),
-    JSON.stringify(cleanIds(keepClosedIds)),
+    JSON.stringify(await onlyKeepableTags(cleanIds(keepClosedIds))),
   ]);
   return dialListFromRow(rows[0]);
 }
@@ -2516,7 +2525,7 @@ export async function addLeadsToDialList(id, leadIds, keepClosedIds = []) {
   const rows = await query("SELECT lead_ids, keep_closed_ids FROM dial_lists WHERE id = $1", [id]);
   if (!rows[0]) return null;
   const merged = Array.from(new Set([...(rows[0].lead_ids || []), ...leadIds]));
-  const keep = cleanIds([...(rows[0].keep_closed_ids || []), ...cleanIds(keepClosedIds)]);
+  const keep = await onlyKeepableTags(cleanIds([...(rows[0].keep_closed_ids || []), ...cleanIds(keepClosedIds)]));
   const updated = await query("UPDATE dial_lists SET lead_ids = $2, keep_closed_ids = $3 WHERE id = $1 RETURNING *", [
     id,
     JSON.stringify(merged),
