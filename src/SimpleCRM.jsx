@@ -303,7 +303,14 @@ const initialConversations = [];
 const LEAD_STATUSES = ["New Lead", "No Answer", "Booked", "No Show", "Not Interested"];
 // Statuses that take a lead out of the dial queue for good.
 const CLOSED_LEAD_STATUSES = ["Booked", "Not Interested"];
-const isClosedLeadStatus = (status) => CLOSED_LEAD_STATUSES.includes(status);
+// Tags whose Booked / Not Interested leads can still be dialled when put
+// into a Powerlist on purpose (server/db.js KEEP_CLOSED_TAGS mirrors
+// this). Every other tag: closed leads always drop out of the dialler.
+const KEEP_CLOSED_TAGS = ["83 - Edara Systems"];
+const canKeepClosed = (lead) => Boolean(lead) && KEEP_CLOSED_TAGS.includes(lead.tag) && isClosedLeadStatus(lead.status);
+function isClosedLeadStatus(status) {
+  return CLOSED_LEAD_STATUSES.includes(status);
+}
 // Cheap fingerprint of every lead's status, to tell whether it changed.
 const statusKey = (contacts) => (contacts || []).map((c) => `${c.id}:${c.status}`).join(",");
 // Status is the ONE thing in the app drawn as a solid, full-bleed block
@@ -4868,7 +4875,7 @@ export default function SimpleCRM() {
   // Powerlist on purpose, so they're kept and dialled.
   const closedAmong = (ids) => {
     const byId = new Map(contacts.map((c) => [c.id, c]));
-    return ids.filter((id) => isClosedLeadStatus(byId.get(id)?.status));
+    return ids.filter((id) => canKeepClosed(byId.get(id)));
   };
 
   const handleAddSelectedToExistingPowerlist = async (listId) => {
@@ -5191,7 +5198,7 @@ export default function SimpleCRM() {
     const keep = new Set(keepClosedIds);
     return leadIds.filter((id) => {
       const lead = dialQueueById.get(id);
-      return Boolean(lead) && (!isClosedLeadStatus(lead.status) || keep.has(id));
+      return Boolean(lead) && (!isClosedLeadStatus(lead.status) || (keep.has(id) && canKeepClosed(lead)));
     });
   };
 
@@ -5224,7 +5231,7 @@ export default function SimpleCRM() {
     if (!queue.length) return;
     setWrapUp(null);
     setSessionPaused(false);
-    sessionKeepClosedRef.current = new Set(keepClosedIds);
+    sessionKeepClosedRef.current = new Set(keepClosedIds.filter((id) => canKeepClosed(dialQueueById.get(id))));
     setSession({ listName, queue, lines });
     dialNextInQueue(queue, lines);
   };
@@ -5922,7 +5929,10 @@ export default function SimpleCRM() {
     if (generation !== sessionGenerationRef.current) return; // session stopped meanwhile
     let queue = leadIds;
     if (fresh) {
-      const closedIds = new Set(checked.filter((id) => !keepClosed.has(id) && isClosedLeadStatus(fresh.get(id)?.status)));
+      const keptTag = (id) => KEEP_CLOSED_TAGS.includes(fresh.get(id)?.tag ?? dialQueueById.get(id)?.tag);
+      const closedIds = new Set(
+        checked.filter((id) => isClosedLeadStatus(fresh.get(id)?.status) && !(keepClosed.has(id) && keptTag(id)))
+      );
       if (closedIds.size) {
         queue = queue.filter((id) => !closedIds.has(id));
         if (!queue.length) {
@@ -7506,7 +7516,7 @@ export default function SimpleCRM() {
                   const allLeadsIds = filteredDialQueue.map((l) => l.id);
                   // Booked leads only show here when the status filter was
                   // changed to show them — then they're meant to be called.
-                  const allLeadsKeep = allLeadsIds.filter((id) => isClosedLeadStatus(dialQueueById.get(id)?.status));
+                  const allLeadsKeep = allLeadsIds.filter((id) => canKeepClosed(dialQueueById.get(id)));
                   const allLeadsRemaining = remainingInList(allLeadsIds, allLeadsKeep);
                   return (
                     <div className="border border-gray-200 rounded-xl px-4 py-3 flex items-center gap-4 min-w-[220px]">
@@ -8295,7 +8305,7 @@ export default function SimpleCRM() {
                   const allLeadsIds = filteredDialQueue.map((l) => l.id);
                   // Booked leads only show here when the status filter was
                   // changed to show them — then they're meant to be called.
-                  const allLeadsKeep = allLeadsIds.filter((id) => isClosedLeadStatus(dialQueueById.get(id)?.status));
+                  const allLeadsKeep = allLeadsIds.filter((id) => canKeepClosed(dialQueueById.get(id)));
                   const allLeadsRemaining = remainingInList(allLeadsIds, allLeadsKeep);
                   return (
                     <div className="border border-gray-200 rounded-xl px-4 py-3 flex items-center gap-4 min-w-[220px]">
