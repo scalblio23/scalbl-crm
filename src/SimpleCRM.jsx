@@ -4053,13 +4053,16 @@ export default function SimpleCRM() {
     }
   };
 
-  const updateContactStatus = async (contactId, status) => {
+  // `bulk`: from "Set status" on many selected leads — sent without
+  // expectedStatus, so the server never lets it reopen a Booked / Not
+  // Interested lead (see updateContact in server/db.js).
+  const updateContactStatus = async (contactId, status, { bulk = false } = {}) => {
     if (!LEAD_STATUSES.includes(status)) return;
     const lead = contacts.find((c) => c.id === contactId);
     if (!lead || lead.status === status) return;
     setContacts((cs) => cs.map((c) => (c.id === contactId ? { ...c, status } : c)));
     try {
-      const saved = await patchContact({ id: contactId, status, expectedStatus: lead.status });
+      const saved = await patchContact(bulk ? { id: contactId, status } : { id: contactId, status, expectedStatus: lead.status });
       if (keptOtherRepsStatus(lead, status, saved)) return;
       logStatusToConversation(lead, status);
     } catch (err) {
@@ -4147,14 +4150,35 @@ export default function SimpleCRM() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authUser, dbLoading]);
 
+  // Bulk "Set status". Leads keep the status a setter gave them: a
+  // bulk change never reopens a Booked / Not Interested lead (New Lead /
+  // No Answer), and never marks a lead nobody has called yet as No
+  // Answer — those stay New Lead until a setter calls them.
   const setStatusForSelectedContacts = async (status) => {
-    const ids = selectedContactIds.filter((id) => contacts.find((c) => c.id === id)?.status !== status);
     setShowBulkStatusMenu(false);
+    const byId = new Map(contacts.map((c) => [c.id, c]));
+    const chosen = selectedContactIds.map((id) => byId.get(id)).filter((c) => c && c.status !== status);
+    const reopening = status === "New Lead" || status === "No Answer";
+    const closedKept = reopening ? chosen.filter((c) => isClosedLeadStatus(c.status)) : [];
+    const uncalledKept =
+      status === "No Answer" ? chosen.filter((c) => (c.status || "New Lead") === "New Lead" && !(callCountByLeadId[c.id] > 0)) : [];
+    const keep = new Set([...closedKept, ...uncalledKept].map((c) => c.id));
+    const ids = chosen.filter((c) => !keep.has(c.id)).map((c) => c.id);
+    const notes = [
+      closedKept.length ? `${closedKept.length} Booked / Not Interested lead${closedKept.length === 1 ? "" : "s"} will stay as they are` : "",
+      uncalledKept.length ? `${uncalledKept.length} lead${uncalledKept.length === 1 ? " that hasn't" : "s that haven't"} been called yet will stay New Lead` : "",
+    ].filter(Boolean);
+    if (!ids.length) {
+      if (notes.length) setDbError(`No leads changed: ${notes.join("; ")}.`);
+      return;
+    }
+    const ask = `Change ${ids.length} lead${ids.length === 1 ? "" : "s"} to ${status}?${notes.length ? `\n\n${notes.join(".\n")}.` : ""}`;
+    if (!window.confirm(ask)) return;
     for (const id of ids) {
       // Sequential on purpose — a handful of PATCHes, and one failure
       // shouldn't leave the rest half-applied without a banner.
       // eslint-disable-next-line no-await-in-loop
-      await updateContactStatus(id, status);
+      await updateContactStatus(id, status, { bulk: true });
     }
   };
   const [showBulkStatusMenu, setShowBulkStatusMenu] = useState(false);
