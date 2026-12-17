@@ -135,7 +135,7 @@ export const PROPOSAL_TEMPLATES = [
   { key: "tiers", label: "Pricing Tiers" },
 ];
 
-export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, signBlock, docRef }) {
+export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, expectedBookings, signBlock, docRef }) {
   // Optional booking guarantee: average qualified bookings per month.
   const guarantee = Number(guaranteeBookings) > 0 ? Number(guaranteeBookings) : 0;
   const apptGuarantee = guarantee || 10;
@@ -155,6 +155,11 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
   const payInFullText = money(payInFull) || (video ? "$5,000" : "$6,000");
   // "0" as the pay-in-full amount = a monthly-only proposal (no upfront option).
   const monthlyOnly = !video && String(payInFull ?? "").trim() === "0";
+  // Videography with "0" as the extra-period price: no extension offered.
+  const noExtension = video && String(payInFull ?? "").trim() === "0";
+  // Expected booked calls per month, e.g. "10–40" — a projection shown
+  // in the service grid, not a guarantee.
+  const expected = String(expectedBookings || "").replace(/-/g, "–").trim();
   const gst = gstIncluded ? ", including GST" : "";
   // Standard template with videography added: the monthly option pays
   // this fee on top for videography; the pay-in-full option includes it.
@@ -282,8 +287,12 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
               <>
                 <strong>{amountText}</strong> covering <strong>{periodLabel} of our full service</strong>, including{" "}
                 {emailIncluded ? "email marketing and " : ""}quarterly videography sessions, plus a separate advertising
-                budget of <strong>$50–$100 per day</strong>. Option to add a further{" "}
-                <strong>{periodLabel} for {payInFullText}</strong>.
+                budget of <strong>$50–$100 per day</strong>.
+                {noExtension ? null : (
+                  <>
+                    {" "}Option to add a further <strong>{periodLabel} for {payInFullText}</strong>.
+                  </>
+                )}
               </>
             ) : emailIncluded ? (
               <>
@@ -324,6 +333,12 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
             <b>CRM Integration &amp; Build</b>We plug directly into your GoHighLevel or existing system and assist with
             the build out,
           </div>
+          {expected && (
+            <div className="sp-cell">
+              <b>Expected Bookings</b>Based on a daily ad spend of $50–$100, we expect around {expected} booked calls per
+              month.
+            </div>
+          )}
           {filmed && (
             <div className="sp-cell blue">
               <b>Quarterly Videography Session</b>Every quarter we film all of your ad creatives, so your ads are always
@@ -495,7 +510,12 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
               <strong>one-time payment of {amountText} covering {periodLabel} of service</strong>, including our full
               advertising and appointment-setting service{emailIncluded ? ", email marketing" : ""} and a videography
               session every quarter, plus a separate advertising budget of <strong>$50–$100 per day</strong> paid by the
-              Client. The Client may extend the agreement by a further <strong>{periodLabel} for {payInFullText}</strong>.
+              Client.
+              {noExtension ? null : (
+                <>
+                  {" "}The Client may extend the agreement by a further <strong>{periodLabel} for {payInFullText}</strong>.
+                </>
+              )}
             </>
           ) : emailIncluded ? (
             <>

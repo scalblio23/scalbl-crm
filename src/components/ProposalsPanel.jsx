@@ -23,7 +23,7 @@ const STATUS_STYLES = {
   finished: { label: "Finished", cls: "bg-green-50 text-green-700 border-green-200" },
 };
 
-const EMPTY_FORM = { name: "", company: "", amount: "", period: 3, payInFull: "", includesEmail: false, template: "standard", guaranteeBookings: "", videographyFee: "", tiers: [], offerNote: "", gstIncluded: false };
+const EMPTY_FORM = { name: "", company: "", amount: "", period: 3, payInFull: "", includesEmail: false, template: "standard", guaranteeBookings: "", videographyFee: "", tiers: [], offerNote: "", gstIncluded: false, expectedBookings: "" };
 const TIER_DEFAULTS = [
   { months: 12, price: "15000" },
   { months: 6, price: "10000" },
@@ -54,7 +54,7 @@ function useCopy() {
   return [copied, copy];
 }
 
-function DocPreview({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded }) {
+function DocPreview({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, expectedBookings }) {
   return (
     <div className="sp-root bg-[#f3f5f9] rounded-lg border border-gray-200 py-6 px-3">
       <style>{PROPOSAL_CSS}</style>
@@ -70,6 +70,7 @@ function DocPreview({ name, amount, period, payInFull, includesEmail, template, 
         tiers={tiers}
         offerNote={offerNote}
         gstIncluded={gstIncluded}
+        expectedBookings={expectedBookings}
         signBlock={<PlaceholderSignBlock name={name} />}
       />
     </div>
@@ -347,7 +348,7 @@ export default function ProposalsPanel() {
                 </select>
               </label>
               <label className="text-xs text-gray-500 font-medium space-y-1">
-                <span>{form.template === "videography" ? "Optional extra period, $" : "Pay in full, $ (0 = monthly only)"}</span>
+                <span>{form.template === "videography" ? "Optional extra period, $ (0 = none)" : "Pay in full, $ (0 = monthly only)"}</span>
                 <input
                   className={inputCls}
                   value={form.payInFull}
@@ -428,6 +429,16 @@ export default function ProposalsPanel() {
                   </label>
                 </div>
               )}
+              <label className="text-xs text-gray-500 font-medium space-y-1">
+                <span>Expected bookings/month (e.g. 10-40)</span>
+                <input
+                  className={inputCls}
+                  value={form.expectedBookings}
+                  onChange={(e) => setForm({ ...form, expectedBookings: e.target.value })}
+                  placeholder="None"
+                  autoComplete="off"
+                />
+              </label>
               <label className="text-xs text-gray-500 font-medium space-y-1">
                 <span>Booking guarantee (bookings/month)</span>
                 <input
@@ -511,6 +522,7 @@ export default function ProposalsPanel() {
               tiers={form.tiers}
               offerNote={form.offerNote}
               gstIncluded={form.gstIncluded}
+              expectedBookings={form.expectedBookings}
             />
           </div>
         </div>

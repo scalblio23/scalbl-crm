@@ -47,6 +47,7 @@ export default async function handler(req, res) {
         const tiers = req.body?.tiers !== undefined ? req.body.tiers : undefined;
         const offerNote = req.body?.offerNote !== undefined ? req.body.offerNote : undefined;
         const gstIncluded = req.body?.gstIncluded !== undefined ? !!req.body.gstIncluded : undefined;
+        const expectedBookings = req.body?.expectedBookings !== undefined ? req.body.expectedBookings : undefined;
         if (!name) return res.status(400).json({ error: "Add the client's name first." });
         if (!amount && template !== "tiers") return res.status(400).json({ error: "Add the monthly amount first." });
         if (period < 1 || period > 12) return res.status(400).json({ error: "Period must be 1–12 months." });
@@ -63,6 +64,7 @@ export default async function handler(req, res) {
           tiers,
           offerNote,
           gstIncluded,
+          expectedBookings,
           createdBy: Number.isInteger(user.id) ? user.id : null,
         });
         return res.status(201).json({ proposal });
@@ -80,10 +82,11 @@ export default async function handler(req, res) {
         const tiers = req.body?.tiers !== undefined ? req.body.tiers : undefined;
         const offerNote = req.body?.offerNote !== undefined ? req.body.offerNote : undefined;
         const gstIncluded = req.body?.gstIncluded !== undefined ? !!req.body.gstIncluded : undefined;
+        const expectedBookings = req.body?.expectedBookings !== undefined ? req.body.expectedBookings : undefined;
         if (!id) return res.status(400).json({ error: "Missing id" });
         if (!amount && template !== "tiers") return res.status(400).json({ error: "Add the monthly amount first." });
         if (period < 1 || period > 12) return res.status(400).json({ error: "Period must be 1–12 months." });
-        const proposal = await updateProposal(id, { amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded });
+        const proposal = await updateProposal(id, { amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, expectedBookings });
         if (!proposal) return res.status(404).json({ error: "Proposal not found, or it has already been signed." });
         return res.status(200).json({ proposal });
       }

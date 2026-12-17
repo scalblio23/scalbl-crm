@@ -24,6 +24,7 @@ function publicView(p) {
     tiers: p.tiers,
     offerNote: p.offerNote,
     gstIncluded: p.gstIncluded,
+    expectedBookings: p.expectedBookings,
     status: p.status,
     signedDate: p.signedDate,
     signedAt: p.signedAt,
