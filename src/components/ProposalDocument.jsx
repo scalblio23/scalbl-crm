@@ -516,6 +516,7 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
                   {" "}The Client may extend the agreement by a further <strong>{periodLabel} for {payInFullText}</strong>.
                 </>
               )}
+              {offer ? <> Special offer: {offer}</> : null}
             </>
           ) : emailIncluded ? (
             <>
