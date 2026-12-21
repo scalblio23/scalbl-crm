@@ -998,6 +998,10 @@ const CLIENT_LOCKED_TABS = ["powerdialler", "multiline", "bulk-sms", "broadcast"
 // than only the client's tags — Settings asks before ticking these.
 const CLIENT_UNSCOPED_TABS = ["memo", "csm", "clients", "calendars", "automations"];
 
+// Tabs taken out of the CRM for everyone (hidden from the sidebar and
+// not openable). Their code and data are left in place.
+const REMOVED_TABS = ["clients", "portal", "reports", "memo", "csm"];
+
 const navItems = [
   { key: "memo", label: "Inbox / Memo", icon: Inbox },
   { key: "conversation", label: "Conversation", icon: MessageSquare },
@@ -3443,11 +3447,12 @@ export default function SimpleCRM() {
   const CLIENT_NAV_KEYS = ["conversation", "contacts", "reports", "portal", "calendars"];
   // The server sends the exact tabs this person can open (Settings →
   // Access). Fall back to the role default for an older cached shape.
-  const allowedNavKeys = Array.isArray(authUser?.tabs)
+  const allowedNavKeys = (Array.isArray(authUser?.tabs)
     ? authUser.tabs.filter((k) => !isClientRole || !CLIENT_LOCKED_TABS.includes(k))
     : isClientRole
       ? CLIENT_NAV_KEYS
-      : navItems.map((item) => item.key);
+      : navItems.map((item) => item.key)
+  ).filter((k) => !REMOVED_TABS.includes(k));
   const hasTabAccess = (key) => allowedNavKeys.includes(key);
   const visibleNavItems = navItems.filter((item) => allowedNavKeys.includes(item.key));
   // Fetch the CSM tab's code and client list in the background once the
@@ -3487,8 +3492,8 @@ export default function SimpleCRM() {
   useEffect(() => {
     if (!authUser || isClientRole) return undefined;
     const timer = setTimeout(() => {
-      warmCsm();
-      loadMemoPanel().catch(() => {});
+      if (!REMOVED_TABS.includes("csm")) warmCsm();
+      if (!REMOVED_TABS.includes("memo")) loadMemoPanel().catch(() => {});
       loadAIVoicePanel()
         .then((m) => m.prefetchAIVoice())
         .catch(() => {});
