@@ -62,6 +62,7 @@ import {
   getCalledLeadIds,
   markLeadCalled,
   getCallLog,
+  getContactTabs,
   addCallLogEntry,
   getUserByEmail,
   claimUserPassword,
@@ -121,6 +122,7 @@ import recordingStatusHandler from "../api/recording-status.js";
 import recordingAudioHandler from "../api/recording-audio.js";
 import csmHandler from "../api/csm.js";
 import memoHandler from "../api/memo.js";
+import contactTabsHandler from "../api/contact-tabs.js";
 import smsThreadsHandler from "../api/sms-threads.js";
 import whatsappHandler from "../api/whatsapp.js";
 import automationsProcessRunsHandler from "../api/automations-process-runs.js";
@@ -537,7 +539,7 @@ app.get(
   dbRoute(async (req, res) => {
     const allowedTags = scopeTagsForUser(req.user);
     const scoped = allowedTags !== null;
-    const [clients, clientColumnsData, contacts, contactColumnsData, conversations, dialLists, callLog] =
+    const [clients, clientColumnsData, contacts, contactColumnsData, conversations, dialLists, callLog, contactTabs] =
       await Promise.all([
         scoped ? [] : getClients(),
         scoped ? [] : getClientColumns(),
@@ -546,6 +548,7 @@ app.get(
         getConversations(allowedTags),
         scoped ? [] : getDialLists(),
         getCallLog(allowedTags),
+        getContactTabs().then((tabs) => (scoped ? tabs.filter((t) => allowedTags.includes(t)) : tabs)),
       ]);
     res.setHeader("Cache-Control", "no-store");
     res.json({
@@ -556,6 +559,7 @@ app.get(
       conversations,
       dialLists,
       callLog,
+      contactTabs,
     });
   })
 );
@@ -1481,6 +1485,7 @@ app.all("/api/recording-audio", recordingAudioHandler);
 // CSM tab — does its own auth and client-role check (see api/csm.js).
 app.all("/api/csm", csmHandler);
 app.all("/api/memo", memoHandler);
+app.all("/api/contact-tabs", contactTabsHandler);
 app.all("/api/sms-threads", smsThreadsHandler);
 app.all("/api/whatsapp", whatsappHandler);
 app.all("/api/automations-process-runs", automationsProcessRunsHandler);
