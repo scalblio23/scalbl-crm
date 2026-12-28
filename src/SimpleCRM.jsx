@@ -1000,7 +1000,7 @@ const CLIENT_UNSCOPED_TABS = ["memo", "csm", "clients", "calendars", "automation
 
 // Tabs taken out of the CRM for everyone (hidden from the sidebar and
 // not openable). Their code and data are left in place.
-const REMOVED_TABS = ["clients", "portal", "reports", "memo", "csm"];
+const REMOVED_TABS = ["clients", "portal", "memo", "csm"];
 
 const navItems = [
   { key: "memo", label: "Inbox / Memo", icon: Inbox },
