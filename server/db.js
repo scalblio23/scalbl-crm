@@ -3476,13 +3476,28 @@ export async function getMemoOwner() {
 // New clients' tabs, named exactly like their tab on the CLIENT LEAD
 // LIST sheet, so the morning sync's leads land in them.
 const NEW_CONTACT_TABS = [
+  "138 - ISO Council - AU Broad",
   "139 - Link Coaching - Book Writing",
   "140 - Workspace Co Outsourcing - Tradie Admin VA",
   "141 - Weyworth Group - Excavation",
   "142 - Independent Mini Dig Services - Free Inspection",
 ];
 
+// The schema chain (where contact_tabs is created and first filled)
+// is skipped once it has run, so tabs added to NEW_CONTACT_TABS later
+// are filled in here instead — once per server instance.
+let contactTabsSeeded = null;
 export async function getContactTabs() {
+  if (!contactTabsSeeded) {
+    contactTabsSeeded = query(
+      "INSERT INTO contact_tabs (name) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING",
+      [NEW_CONTACT_TABS]
+    ).catch((err) => {
+      contactTabsSeeded = null;
+      throw err;
+    });
+  }
+  await contactTabsSeeded;
   const rows = await query("SELECT name FROM contact_tabs ORDER BY name");
   return rows.map((r) => r.name);
 }
