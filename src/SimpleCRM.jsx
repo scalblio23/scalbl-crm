@@ -1134,6 +1134,8 @@ export default function SimpleCRM() {
   // back, and real conversations look like they'd disappeared, for
   // however long the initial fetch took).
   const [contacts, setContacts] = useState([]);
+  // Contacts tabs added before their first lead (see api/contact-tabs.js).
+  const [contactTabs, setContactTabs] = useState([]);
   const [callLog, setCallLog] = useState([]);
   // How many times each lead has been called — one number derived from
   // the call log, shown on the left of every lead in the Contacts list,
@@ -1237,6 +1239,7 @@ export default function SimpleCRM() {
       setConversations(data.conversations);
       setDialLists(data.dialLists);
       setCallLog(data.callLog);
+      setContactTabs(data.contactTabs || []);
     };
     readSnapshot("bootstrap", authUserId).then((saved) => {
       if (cancelled || freshArrived || !saved?.contacts) return;
@@ -1801,9 +1804,23 @@ export default function SimpleCRM() {
     acc[t] = (acc[t] || 0) + 1;
     return acc;
   }, {});
-  const contactTagNames = Array.from(new Set(contacts.map((c) => c.tag).filter(Boolean))).sort((a, b) =>
-    a.localeCompare(b, undefined, { numeric: true })
+  // Every tab: those leads carry, plus ones added ahead of their first lead.
+  const contactTagNames = Array.from(new Set([...contacts.map((c) => c.tag), ...contactTabs].filter(Boolean))).sort(
+    (a, b) => a.localeCompare(b, undefined, { numeric: true })
   );
+  // Adds an (empty) tab — leads synced with this exact name as their tag land in it.
+  const handleAddContactTab = async () => {
+    const name = window.prompt(
+      "New tab name — use the exact name of the client's tab on the lead list sheet (e.g. \"143 - Client - Offer\"):"
+    );
+    if (!name || !name.trim()) return;
+    try {
+      const { tabs } = await api.post("/api/contact-tabs", { name: name.trim() });
+      setContactTabs(tabs || []);
+    } catch (err) {
+      setDbError(err.message || "Could not add the tab.");
+    }
+  };
   // Stable color per tag — cycles through the same palette used for
   // client-column select options, keyed by each tag's position in the
   // sorted list so a given tag always gets the same color this session.
@@ -5876,13 +5893,20 @@ export default function SimpleCRM() {
             <>
               <div className="px-4 pt-5 pb-2 flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wide text-gray-400">Tags</span>
-                <button
-                  onClick={() => setShowManageTagFoldersModal(true)}
-                  title="Manage tag folders"
-                  className="text-gray-300 hover:text-gray-600"
-                >
-                  <FolderPlus size={13} />
-                </button>
+                <span className="flex items-center gap-1.5">
+                  {!isClientRole && (
+                    <button onClick={handleAddContactTab} title="New tab" className="text-gray-300 hover:text-gray-600">
+                      <Plus size={13} />
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setShowManageTagFoldersModal(true)}
+                    title="Manage tag folders"
+                    className="text-gray-300 hover:text-gray-600"
+                  >
+                    <FolderPlus size={13} />
+                  </button>
+                </span>
               </div>
               <nav className="flex-1 pb-4">
                 <button

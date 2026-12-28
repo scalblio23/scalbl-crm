@@ -177,6 +177,7 @@ export async function ensureSchema() {
     // class of bug repeats.
     const [{ exists }] = await query(`
       SELECT to_regclass('public.tag_folders') IS NOT NULL
+        AND to_regclass('public.contact_tabs') IS NOT NULL
         AND to_regclass('public.ai_voice_settings') IS NOT NULL
         AND to_regclass('public.tag_booking_links') IS NOT NULL
         AND to_regclass('public.csm_entries') IS NOT NULL
@@ -617,6 +618,16 @@ export async function ensureSchema() {
         created_at TIMESTAMPTZ DEFAULT now()
       )
     `);
+    // Contacts tabs added ahead of their first lead. A tab otherwise
+    // only exists while some lead carries that tag; this keeps a new
+    // client's tab in the sidebar (empty) until leads are synced in.
+    await query(`
+      CREATE TABLE IF NOT EXISTS contact_tabs (
+        name TEXT PRIMARY KEY,
+        created_at TIMESTAMPTZ DEFAULT now()
+      )
+    `);
+    await query(`INSERT INTO contact_tabs (name) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING`, [NEW_CONTACT_TABS]);
     // A booking link per tag — shown on the dialler hotseat/wrap-up
     // for whichever tag the live lead carries (see Settings → "Booking
     // links by tag"). Keyed by the free-text tag string itself, same
@@ -3458,4 +3469,25 @@ export async function getMemoOwner() {
     [OWNER_EMAIL]
   );
   return rows[0] ? { id: rows[0].id, name: rows[0].name || rows[0].email } : null;
+}
+
+// ---------- Contacts tabs (added before their first lead) ----------
+
+// New clients' tabs, named exactly like their tab on the CLIENT LEAD
+// LIST sheet, so the morning sync's leads land in them.
+const NEW_CONTACT_TABS = [
+  "139 - Link Coaching - Book Writing",
+  "140 - Workspace Co Outsourcing - Tradie Admin VA",
+  "141 - Weyworth Group - Excavation",
+  "142 - Independent Mini Dig Services - Free Inspection",
+];
+
+export async function getContactTabs() {
+  const rows = await query("SELECT name FROM contact_tabs ORDER BY name");
+  return rows.map((r) => r.name);
+}
+
+export async function addContactTab(name) {
+  await query("INSERT INTO contact_tabs (name) VALUES ($1) ON CONFLICT DO NOTHING", [name]);
+  return getContactTabs();
 }
