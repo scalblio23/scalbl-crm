@@ -55,6 +55,7 @@ import {
   touchApiKeyLastUsed,
   getSoundboardClips,
   getArchivedTags,
+  getContactTabs,
   archiveTag,
   unarchiveTag,
   createSoundboardClip,
@@ -104,6 +105,7 @@ import smsBulkSendHandler from "../api/sms-bulk-send.js";
 import recordingAudioHandler from "../api/recording-audio.js";
 import csmHandler from "../api/csm.js";
 import memoHandler from "../api/memo.js";
+import contactTabsHandler from "../api/contact-tabs.js";
 import proposalsHandler from "../api/proposals.js";
 import proposalPublicHandler from "../api/proposal-public.js";
 import usersHandler from "../api/users.js";
@@ -498,7 +500,7 @@ app.get(
     const scoped = allowedTags !== null;
     const hideInternal = hidesInternalNotes(req.user);
     const showClients = !isDataScoped(req.user.role) || hasTab(req.user, "clients");
-    const [clients, clientColumnsData, contacts, contactColumnsData, conversations, dialLists, callLog, archivedTags] =
+    const [clients, clientColumnsData, contacts, contactColumnsData, conversations, dialLists, callLog, archivedTags, contactTabs] =
       await Promise.all([
         showClients ? getClients() : [],
         showClients ? getClientColumns() : [],
@@ -508,6 +510,7 @@ app.get(
         scoped ? [] : getDialLists(),
         getCallLog(allowedTags, hideInternal),
         isDataScoped(req.user.role) ? [] : getArchivedTags(),
+        getContactTabs().then((tabs) => (scoped ? tabs.filter((t) => allowedTags.includes(t)) : tabs)),
       ]);
     res.setHeader("Cache-Control", "no-store");
     res.json({
@@ -519,6 +522,7 @@ app.get(
       dialLists,
       callLog,
       archivedTags,
+      contactTabs,
     });
   })
 );
@@ -721,6 +725,7 @@ app.all("/api/recording-audio", recordingAudioHandler);
 // CSM tab — does its own auth and client-role check (see api/csm.js).
 app.all("/api/csm", csmHandler);
 app.all("/api/memo", memoHandler);
+app.all("/api/contact-tabs", contactTabsHandler);
 app.all("/api/proposals", proposalsHandler);
 app.all("/api/proposal-public", proposalPublicHandler);
 app.all("/api/sms-threads", smsThreadsHandler);
