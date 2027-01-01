@@ -135,7 +135,7 @@ export const PROPOSAL_TEMPLATES = [
   { key: "tiers", label: "Pricing Tiers" },
 ];
 
-export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, expectedBookings, includesVideography, signBlock, docRef }) {
+export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, expectedBookings, includesVideography, videoSessionLength, signBlock, docRef }) {
   // Optional booking guarantee: average qualified bookings per month.
   const guarantee = Number(guaranteeBookings) > 0 ? Number(guaranteeBookings) : 0;
   const apptGuarantee = guarantee || 10;
@@ -167,6 +167,8 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
   // Pricing Tiers can include quarterly videography in the upfront prices.
   const tierVideo = tiered && !!includesVideography;
   const filmed = video || Boolean(videoFeeText) || tierVideo;
+  // e.g. "3–4 hours (more if needed, …)"; empty on proposals signed before it was added.
+  const sessionLength = String(videoSessionLength || "").trim();
   const plusVideo = videoFeeText ? (
     <>
       {" "}plus <strong>{videoFeeText}</strong> for videography
@@ -218,7 +220,7 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
         {filmed && (
           <li>
             Professionally shot video creatives: we film all of your ad content ourselves, with a videography session
-            every quarter.
+            every quarter{sessionLength ? ` of ${sessionLength}` : ""}.
           </li>
         )}
       </ul>
@@ -344,8 +346,8 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
           {filmed && (
             <div className="sp-cell blue">
               <b>Quarterly Videography Session</b>Every quarter we film all of your ad creatives, so your ads are always
-              fresh, professional and shot by us. Sessions are booked for the first month of every quarter, aiming for
-              the first two weeks of that month.
+              fresh, professional and shot by us.{sessionLength ? ` Each session runs ${sessionLength}.` : ""} Sessions
+              are booked for the first month of every quarter, aiming for the first two weeks of that month.
             </div>
           )}
           {/* Email marketing is only mentioned on proposals that include it. */}
@@ -583,8 +585,8 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
           <>
             <h3 style={{ marginTop: 28 }}>Videography</h3>
             <p>
-              A videography session is held every quarter. Sessions are booked for the first month of each quarter,
-              aiming for the first two weeks of that month.
+              A videography session is held every quarter{sessionLength ? `, running ${sessionLength}` : ""}. Sessions
+              are booked for the first month of each quarter, aiming for the first two weeks of that month.
             </p>
           </>
         )}

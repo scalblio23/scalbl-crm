@@ -468,6 +468,7 @@ export default function ProposalPage({ token }) {
           offerNote={proposal.offerNote}
           gstIncluded={proposal.gstIncluded}
           includesVideography={proposal.includesVideography}
+          videoSessionLength={proposal.videoSessionLength}
           expectedBookings={proposal.expectedBookings}
           signBlock={signBlock}
         />
