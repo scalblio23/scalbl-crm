@@ -228,6 +228,10 @@ export async function ensureSchema() {
         )
         AND EXISTS (
           SELECT 1 FROM information_schema.columns
+          WHERE table_name = 'proposals' AND column_name = 'video_session_length'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.columns
           WHERE table_name = 'memo_messages' AND column_name = 'via'
         )
         AND EXISTS (
@@ -928,6 +932,21 @@ export async function ensureSchema() {
     await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS gst_included BOOLEAN NOT NULL DEFAULT false`);
     // "Pricing Tiers" with quarterly videography included in the upfront prices.
     await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS includes_videography BOOLEAN NOT NULL DEFAULT false`);
+    // How long each quarterly videography session runs, as worded on the
+    // proposal. Added (and filled in for proposals not yet signed) only
+    // the first time: a signed proposal keeps the wording it was signed
+    // with, and every new proposal gets this by default.
+    {
+      const [{ has }] = await query(
+        `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+                         WHERE table_name = 'proposals' AND column_name = 'video_session_length') AS has`
+      );
+      if (!has) {
+        await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS video_session_length TEXT`);
+        await query(`UPDATE proposals SET video_session_length = $1 WHERE status = 'pending'`, [VIDEO_SESSION_LENGTH]);
+      }
+      await query(`ALTER TABLE proposals ALTER COLUMN video_session_length SET DEFAULT '${VIDEO_SESSION_LENGTH.replace(/'/g, "''")}'`);
+    }
     // Expected booked calls per month shown on the proposal (e.g. "10-40").
     await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS expected_bookings TEXT`);
     // One confirmed booking per calendar per start time — except a
@@ -4645,6 +4664,8 @@ export async function getMemoOwner() {
 // ---------- Proposals ----------
 // See api/proposals.js (the admin side) and api/proposal-public.js
 // (the lead's signing link).
+// Default length of each quarterly videography session on new proposals.
+export const VIDEO_SESSION_LENGTH = "3–4 hours (more if needed, at the agency's discretion)";
 export const PROPOSAL_STATUSES = ["pending", "signed", "finished"];
 
 function proposalFromRow(r, { withSignature = false } = {}) {
@@ -4664,6 +4685,7 @@ function proposalFromRow(r, { withSignature = false } = {}) {
     offerNote: r.offer_note || "",
     gstIncluded: !!r.gst_included,
     includesVideography: !!r.includes_videography,
+    videoSessionLength: r.video_session_length || "",
     expectedBookings: r.expected_bookings || "",
     status: r.status,
     signedDate: r.signed_date || "",
@@ -4677,7 +4699,7 @@ function proposalFromRow(r, { withSignature = false } = {}) {
 
 export async function getProposals() {
   const rows = await query(
-    `SELECT p.id, p.token, p.client_name, p.company, p.amount, p.period, p.pay_in_full, p.includes_email, p.template, p.guarantee_bookings, p.videography_fee, p.tiers, p.offer_note, p.gst_included, p.includes_videography, p.expected_bookings,
+    `SELECT p.id, p.token, p.client_name, p.company, p.amount, p.period, p.pay_in_full, p.includes_email, p.template, p.guarantee_bookings, p.videography_fee, p.tiers, p.offer_note, p.gst_included, p.includes_videography, p.video_session_length, p.expected_bookings,
             p.status, p.signed_date, p.signed_at, p.created_at, u.name AS created_by_name
        FROM proposals p LEFT JOIN users u ON u.id = p.created_by
       ORDER BY p.created_at DESC`

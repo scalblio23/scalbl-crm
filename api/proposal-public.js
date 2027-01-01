@@ -25,6 +25,7 @@ function publicView(p) {
     offerNote: p.offerNote,
     gstIncluded: p.gstIncluded,
     includesVideography: p.includesVideography,
+    videoSessionLength: p.videoSessionLength,
     expectedBookings: p.expectedBookings,
     status: p.status,
     signedDate: p.signedDate,

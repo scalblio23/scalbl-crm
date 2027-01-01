@@ -23,6 +23,8 @@ const STATUS_STYLES = {
   finished: { label: "Finished", cls: "bg-green-50 text-green-700 border-green-200" },
 };
 
+// Same default as server/db.js VIDEO_SESSION_LENGTH (new proposals).
+const VIDEO_SESSION_LENGTH = "3–4 hours (more if needed, at the agency's discretion)";
 const EMPTY_FORM = { name: "", company: "", amount: "", period: 3, payInFull: "", includesEmail: false, template: "standard", guaranteeBookings: "", videographyFee: "", tiers: [], offerNote: "", gstIncluded: false, expectedBookings: "", includesVideography: false };
 const TIER_DEFAULTS = [
   { months: 12, price: "15000" },
@@ -534,6 +536,7 @@ export default function ProposalsPanel() {
               offerNote={form.offerNote}
               gstIncluded={form.gstIncluded}
               includesVideography={form.includesVideography}
+              videoSessionLength={form.videoSessionLength ?? VIDEO_SESSION_LENGTH}
               expectedBookings={form.expectedBookings}
             />
           </div>
