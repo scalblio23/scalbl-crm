@@ -224,6 +224,10 @@ export async function ensureSchema() {
         )
         AND EXISTS (
           SELECT 1 FROM information_schema.columns
+          WHERE table_name = 'proposals' AND column_name = 'includes_videography'
+        )
+        AND EXISTS (
+          SELECT 1 FROM information_schema.columns
           WHERE table_name = 'memo_messages' AND column_name = 'via'
         )
         AND EXISTS (
@@ -922,6 +926,8 @@ export async function ensureSchema() {
     await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS offer_note TEXT`);
     // Prices on the proposal include GST ("…, including GST").
     await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS gst_included BOOLEAN NOT NULL DEFAULT false`);
+    // "Pricing Tiers" with quarterly videography included in the upfront prices.
+    await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS includes_videography BOOLEAN NOT NULL DEFAULT false`);
     // Expected booked calls per month shown on the proposal (e.g. "10-40").
     await query(`ALTER TABLE proposals ADD COLUMN IF NOT EXISTS expected_bookings TEXT`);
     // One confirmed booking per calendar per start time — except a
@@ -4657,6 +4663,7 @@ function proposalFromRow(r, { withSignature = false } = {}) {
     tiers: Array.isArray(r.tiers) ? r.tiers : [],
     offerNote: r.offer_note || "",
     gstIncluded: !!r.gst_included,
+    includesVideography: !!r.includes_videography,
     expectedBookings: r.expected_bookings || "",
     status: r.status,
     signedDate: r.signed_date || "",
@@ -4670,7 +4677,7 @@ function proposalFromRow(r, { withSignature = false } = {}) {
 
 export async function getProposals() {
   const rows = await query(
-    `SELECT p.id, p.token, p.client_name, p.company, p.amount, p.period, p.pay_in_full, p.includes_email, p.template, p.guarantee_bookings, p.videography_fee, p.tiers, p.offer_note, p.gst_included, p.expected_bookings,
+    `SELECT p.id, p.token, p.client_name, p.company, p.amount, p.period, p.pay_in_full, p.includes_email, p.template, p.guarantee_bookings, p.videography_fee, p.tiers, p.offer_note, p.gst_included, p.includes_videography, p.expected_bookings,
             p.status, p.signed_date, p.signed_at, p.created_at, u.name AS created_by_name
        FROM proposals p LEFT JOIN users u ON u.id = p.created_by
       ORDER BY p.created_at DESC`
@@ -4701,10 +4708,10 @@ const expectedValue = (v) => {
 };
 const offerValue = (v) => String(v ?? "").replace(/[<>]/g, "").trim().slice(0, 1000) || null;
 
-export async function createProposal({ name, company, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, expectedBookings, createdBy }) {
+export async function createProposal({ name, company, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, expectedBookings, includesVideography, createdBy }) {
   const rows = await query(
-    `INSERT INTO proposals (token, client_name, company, amount, period, pay_in_full, includes_email, created_by, template, guarantee_bookings, videography_fee, tiers, offer_note, gst_included, expected_bookings)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15) RETURNING *`,
+    `INSERT INTO proposals (token, client_name, company, amount, period, pay_in_full, includes_email, created_by, template, guarantee_bookings, videography_fee, tiers, offer_note, gst_included, expected_bookings, includes_videography)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16) RETURNING *`,
     [
       crypto.randomBytes(18).toString("base64url"),
       name,
@@ -4721,6 +4728,7 @@ export async function createProposal({ name, company, amount, period, payInFull,
       offerValue(offerNote),
       !!gstIncluded,
       expectedValue(expectedBookings),
+      !!includesVideography,
     ]
   );
   return proposalFromRow(rows[0]);
@@ -4728,7 +4736,7 @@ export async function createProposal({ name, company, amount, period, payInFull,
 
 // Pricing on a proposal that hasn't been signed yet. A signed proposal
 // stays as the lead agreed to it.
-export async function updateProposal(id, { amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, expectedBookings }) {
+export async function updateProposal(id, { amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, expectedBookings, includesVideography }) {
   const rows = await query(
     `UPDATE proposals
         SET amount = $2, period = $3, pay_in_full = $4, includes_email = $5,
@@ -4739,6 +4747,7 @@ export async function updateProposal(id, { amount, period, payInFull, includesEm
             offer_note = CASE WHEN $13 THEN $14 ELSE offer_note END,
             gst_included = COALESCE($15, gst_included),
             expected_bookings = CASE WHEN $16 THEN $17 ELSE expected_bookings END,
+            includes_videography = COALESCE($18, includes_videography),
             updated_at = now()
       WHERE id = $1 AND status = 'pending'
       RETURNING *`,
@@ -4750,6 +4759,7 @@ export async function updateProposal(id, { amount, period, payInFull, includesEm
       offerNote !== undefined, offerValue(offerNote),
       typeof gstIncluded === "boolean" ? gstIncluded : null,
       expectedBookings !== undefined, expectedValue(expectedBookings),
+      typeof includesVideography === "boolean" ? includesVideography : null,
     ]
   );
   return rows[0] ? proposalFromRow(rows[0]) : null;

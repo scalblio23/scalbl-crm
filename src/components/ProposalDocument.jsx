@@ -135,7 +135,7 @@ export const PROPOSAL_TEMPLATES = [
   { key: "tiers", label: "Pricing Tiers" },
 ];
 
-export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, expectedBookings, signBlock, docRef }) {
+export default function ProposalDocument({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, expectedBookings, includesVideography, signBlock, docRef }) {
   // Optional booking guarantee: average qualified bookings per month.
   const guarantee = Number(guaranteeBookings) > 0 ? Number(guaranteeBookings) : 0;
   const apptGuarantee = guarantee || 10;
@@ -164,7 +164,9 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
   // Standard template with videography added: the monthly option pays
   // this fee on top for videography; the pay-in-full option includes it.
   const videoFeeText = video ? "" : money(videographyFee);
-  const filmed = video || Boolean(videoFeeText);
+  // Pricing Tiers can include quarterly videography in the upfront prices.
+  const tierVideo = tiered && !!includesVideography;
+  const filmed = video || Boolean(videoFeeText) || tierVideo;
   const plusVideo = videoFeeText ? (
     <>
       {" "}plus <strong>{videoFeeText}</strong> for videography
@@ -279,7 +281,7 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
                 Upfront, plus a separate advertising budget of <strong>$50–$100 per day</strong>:
                 {tierList.map((t) => (
                   <span key={t.months} style={{ display: "block" }}>
-                    <strong>{periodText(t.months)}:</strong> {t.price} upfront
+                    <strong>{periodText(t.months)}:</strong> {t.price} upfront{tierVideo ? ", including videography" : ""}
                   </span>
                 ))}
               </>
@@ -495,7 +497,8 @@ export default function ProposalDocument({ name, amount, period, payInFull, incl
                   </strong>
                 </React.Fragment>
               ))}{" "}
-              of service, plus a separate advertising budget of <strong>$50–$100 per day</strong> paid by the Client.
+              of service{tierVideo ? ", including quarterly videography sessions" : ""}, plus a separate advertising budget
+              of <strong>$50–$100 per day</strong> paid by the Client.
               {offer ? <> Special offer: {offer}</> : null}
             </>
           ) : appt ? (

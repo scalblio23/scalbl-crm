@@ -23,7 +23,7 @@ const STATUS_STYLES = {
   finished: { label: "Finished", cls: "bg-green-50 text-green-700 border-green-200" },
 };
 
-const EMPTY_FORM = { name: "", company: "", amount: "", period: 3, payInFull: "", includesEmail: false, template: "standard", guaranteeBookings: "", videographyFee: "", tiers: [], offerNote: "", gstIncluded: false, expectedBookings: "" };
+const EMPTY_FORM = { name: "", company: "", amount: "", period: 3, payInFull: "", includesEmail: false, template: "standard", guaranteeBookings: "", videographyFee: "", tiers: [], offerNote: "", gstIncluded: false, expectedBookings: "", includesVideography: false };
 const TIER_DEFAULTS = [
   { months: 12, price: "15000" },
   { months: 6, price: "10000" },
@@ -54,7 +54,7 @@ function useCopy() {
   return [copied, copy];
 }
 
-function DocPreview({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, expectedBookings }) {
+function DocPreview({ name, amount, period, payInFull, includesEmail, template, guaranteeBookings, videographyFee, tiers, offerNote, gstIncluded, expectedBookings, includesVideography }) {
   return (
     <div className="sp-root bg-[#f3f5f9] rounded-lg border border-gray-200 py-6 px-3">
       <style>{PROPOSAL_CSS}</style>
@@ -70,6 +70,7 @@ function DocPreview({ name, amount, period, payInFull, includesEmail, template, 
         tiers={tiers}
         offerNote={offerNote}
         gstIncluded={gstIncluded}
+        includesVideography={includesVideography}
         expectedBookings={expectedBookings}
         signBlock={<PlaceholderSignBlock name={name} />}
       />
@@ -458,6 +459,16 @@ export default function ProposalsPanel() {
                 />
                 <span>Prices include GST</span>
               </label>
+              {form.template === "tiers" && (
+                <label className="text-xs text-gray-500 font-medium flex items-center gap-2 pt-5">
+                  <input
+                    type="checkbox"
+                    checked={!!form.includesVideography}
+                    onChange={(e) => setForm({ ...form, includesVideography: e.target.checked })}
+                  />
+                  <span>Prices include quarterly videography</span>
+                </label>
+              )}
               <label className="text-xs text-gray-500 font-medium flex items-center gap-2 pt-5">
                 <input
                   type="checkbox"
@@ -522,6 +533,7 @@ export default function ProposalsPanel() {
               tiers={form.tiers}
               offerNote={form.offerNote}
               gstIncluded={form.gstIncluded}
+              includesVideography={form.includesVideography}
               expectedBookings={form.expectedBookings}
             />
           </div>
