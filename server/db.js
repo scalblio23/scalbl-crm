@@ -1147,6 +1147,13 @@ export async function ensureSchema() {
     ]);
     // Former owners are set back to admin.
     await query(`UPDATE users SET role = 'admin' WHERE email = ANY($1) AND role = 'owner'`, [REMOVED_OWNER_EMAILS]);
+    // Blocked accounts: a client with no tags (nothing visible even if a
+    // check were ever missed).
+    await query(
+      `UPDATE users SET role = 'client', allowed_tags = '[]'::jsonb
+        WHERE email = ANY($1) AND (role IS DISTINCT FROM 'client' OR allowed_tags IS DISTINCT FROM '[]'::jsonb)`,
+      [BLOCKED_USER_EMAILS]
+    );
   })().catch((err) => {
     schemaReady = null;
     throw err;
@@ -1221,10 +1228,15 @@ const OWNER_EMAIL = "henryfortunatow@gmail.com";
 const OWNER_EMAILS = [OWNER_EMAIL, "admin@scalbl.io"];
 // No longer owners: set to admin (see ensureSchema).
 const REMOVED_OWNER_EMAILS = ["codyadrury90@gmail.com"];
+// Cut off entirely: their account can't log in, a session they already
+// have stops working (it's looked up by id on every request), they
+// can't re-claim the account with "set password", and they're set to
+// a client with no tags. The row is kept so history stays attributed.
+const BLOCKED_USER_EMAILS = ["codyadrury90@gmail.com"];
+const isBlockedUser = (row) => BLOCKED_USER_EMAILS.includes(String(row?.email || "").toLowerCase());
 const INVITED_USERS = [
   { name: "Henry", email: "henryfortunatow@gmail.com" },
   { name: "Jem", email: "jem.scalbl@gmail.com" },
-  { name: "Cody", email: "codyadrury90@gmail.com" },
   { name: "Dave", email: "lorddave1513@gmail.com" },
 ];
 
@@ -2650,7 +2662,7 @@ export async function addCallLogEntry(entry) {
 
 export async function getUserByEmail(email) {
   const rows = await query("SELECT * FROM users WHERE email = $1", [String(email).toLowerCase().trim()]);
-  return rows[0] || null;
+  return rows[0] && !isBlockedUser(rows[0]) ? rows[0] : null;
 }
 
 // Sets a user's password — but only if one isn't already set. That's
@@ -2682,7 +2694,7 @@ function userFromRow(r) {
 
 export async function getUserById(id) {
   const rows = await query("SELECT * FROM users WHERE id = $1", [id]);
-  return rows[0] || null;
+  return rows[0] && !isBlockedUser(rows[0]) ? rows[0] : null;
 }
 
 // For the Settings → Users list. Never returns password_hash.
