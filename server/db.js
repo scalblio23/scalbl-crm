@@ -1145,6 +1145,8 @@ export async function ensureSchema() {
     await query(`UPDATE users SET role = 'owner' WHERE email = ANY($1) AND role IS DISTINCT FROM 'owner'`, [
       OWNER_EMAILS,
     ]);
+    // Former owners are set back to admin.
+    await query(`UPDATE users SET role = 'admin' WHERE email = ANY($1) AND role = 'owner'`, [REMOVED_OWNER_EMAILS]);
   })().catch((err) => {
     schemaReady = null;
     throw err;
@@ -1212,11 +1214,13 @@ async function ensureStageColumn() {
 // every OWNER_EMAILS row is corrected to 'owner' by the self-heal
 // above regardless of what's written here.
 // OWNER_EMAIL is the primary owner — who the API key speaks as in the
-// Inbox. Cody and the business account (admin@scalbl.io, so it can
-// always reach Settings → Team and set people to the Client role) are
-// owners with exactly the same permissions.
+// Inbox. The business account (admin@scalbl.io, so it can always reach
+// Settings → Team and set people to the Client role) is an owner with
+// exactly the same permissions.
 const OWNER_EMAIL = "henryfortunatow@gmail.com";
-const OWNER_EMAILS = [OWNER_EMAIL, "codyadrury90@gmail.com", "admin@scalbl.io"];
+const OWNER_EMAILS = [OWNER_EMAIL, "admin@scalbl.io"];
+// No longer owners: set to admin (see ensureSchema).
+const REMOVED_OWNER_EMAILS = ["codyadrury90@gmail.com"];
 const INVITED_USERS = [
   { name: "Henry", email: "henryfortunatow@gmail.com" },
   { name: "Jem", email: "jem.scalbl@gmail.com" },
