@@ -1238,6 +1238,8 @@ const INVITED_USERS = [
   { name: "Henry", email: "henryfortunatow@gmail.com" },
   { name: "Jem", email: "jem.scalbl@gmail.com" },
   { name: "Dave", email: "lorddave1513@gmail.com" },
+  // Setter (admin, same as the other setters); sets his own password on first sign-in.
+  { name: "Letuka", email: "letukateboho59@gmail.com" },
 ];
 
 // Live transfer (see server/sip/gateway.js) pre-fills "who to
